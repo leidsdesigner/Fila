@@ -30,6 +30,7 @@ a{color:var(--g1)}
 .btn.sec{background:transparent;border:1px solid var(--g3);color:var(--txt)}
 .btn.small{padding:9px 14px;min-height:40px;font-size:14px}
 .btn:disabled{opacity:.5}
+.btn.hero{display:block;width:100%;text-align:center;padding:18px 20px;font-size:20px;border-radius:14px;box-shadow:0 0 22px rgba(205,140,125,.45);text-decoration:none}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
 input[type=text],input[type=password],input[type=tel]{width:100%;padding:13px;border-radius:10px;border:1px solid var(--g3);background:#0b0909;color:var(--g1);font:inherit;font-size:17px}
 label{font-size:14px;color:var(--soft);display:block;margin-top:12px}
@@ -302,10 +303,10 @@ Feed.limparOuvintes();
 var servico = SERVICOS_FILA[0], minha = minhaSenha();
 $app.innerHTML = '<h1>Pegue sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
 (minha ? '<div class="card"><div class="small">Você já tem uma senha hoje</div><div class="big">' + pad(minha.n) + '</div><div class="row" style="justify-content:center"><button class="btn" id="vermin">Ver minha vez</button></div></div>' : '') +
-aviso() + '<div id="servs"></div>' + btnZap() +
 '<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
-'<div class="row"><button class="btn" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
+'<div class="row"><button class="btn hero" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
 '<p class="small">Aperte uma vez só. Depois de pegar, tire um print da tela com o seu número.</p>' +
+aviso() + '<div id="servs"></div>' + btnZap() +
 '<h2>Qual é a minha senha?</h2><div class="row"><button class="btn sec" id="qual">Qual é a minha senha?</button></div><p class="ok" id="qualres"></p>' +
 '<label for="num">Ou digite o número da sua senha</label><input id="num" type="tel" inputmode="numeric" placeholder="Ex.: 004">' +
 '<div class="row"><button class="btn sec" id="ver">Ver minha vez</button></div>';
@@ -347,7 +348,7 @@ btn.disabled = false; btn.textContent = 'Pegar minha senha'; pausa();
 }
 function telaStatus(n){
 Feed.limparOuvintes();
-$app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p>' +
+$app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
 '<div class="card"><div style="font-size:15px">Aviso quando for a sua vez</div><p class="small" id="avdesc"></p><div class="row" style="justify-content:center"><button class="btn sec" id="av"></button></div></div>' +
 '<div class="note"><b>Guarde seu número.</b> Esta página lembra a sua senha neste celular. Fica ao vivo: é só deixar aberta.</div>' +
 '<p class="small" id="upd"></p><div class="row hidden" id="canc" style="justify-content:center"><button class="btn sec small" id="cancelar">Não vou mais esperar (cancelar minha senha)</button></div><div class="row"><button class="btn sec small" id="outra">Pegar outra senha</button><a class="btn sec small" href="#/pegar" style="text-decoration:none">Qual é a minha senha?</a></div>' + '<div id="servs"></div>' + btnZap() + aviso();
@@ -355,13 +356,13 @@ var ultimoD = null;
 function desenhar(){
 var d = derivar(Feed.eventos); ultimoD = d;
 var meu = d.tickets.filter(function(t){ return t.n === n; })[0];
-var m = minhaSenha(), st = document.getElementById('st'), sub = document.getElementById('sub');
+var m = minhaSenha(), st = document.getElementById('st'), sub = document.getElementById('sub'), precisaNova = false;
 if (Feed.eventos.length === 0 && !Feed.ok) { st.textContent = 'Carregando...'; }
-else if (!meu && m && m.n === n && !d.tickets.some(function(t){ return t.id === m.id; })) { st.textContent = 'Fila reiniciada'; sub.textContent = 'A fila foi limpa e começou de novo. Pegue uma nova senha.'; }
-else if (!meu) { st.textContent = 'Senha não encontrada'; sub.textContent = 'Essa senha não existe na fila de hoje. Confira o número ou pegue uma nova.'; }
+else if (!meu && m && m.n === n && !d.tickets.some(function(t){ return t.id === m.id; })) { st.textContent = 'Fila reiniciada'; sub.textContent = 'A fila foi limpa e começou de novo. Pegue uma nova senha.'; precisaNova = true; }
+else if (!meu) { st.textContent = 'Senha não encontrada'; sub.textContent = 'Essa senha não existe na fila de hoje. Confira o número ou pegue uma nova.'; precisaNova = true; }
 else if (meu.st === 'atual') { st.textContent = 'É a sua vez!'; sub.textContent = 'Pode vir. Você está sendo chamada agora.'; Aviso.disparar('vez-' + n, 'É a sua vez!', 'Senha ' + pad(n) + ': pode vir.'); }
 else if (meu.st === 'atendida') { st.textContent = 'Já atendida'; sub.textContent = 'Sua senha já foi chamada hoje. Na próxima visita, leia o QR do estúdio de novo.'; }
-else if (meu.st === 'cancelada') { st.textContent = 'Você saiu da fila'; sub.textContent = 'Sua senha foi cancelada. Quando quiser, pegue uma nova.'; }
+else if (meu.st === 'cancelada') { st.textContent = 'Você saiu da fila'; sub.textContent = 'Sua senha foi cancelada. Quando quiser, pegue uma nova.'; precisaNova = true; }
 else if (meu.st === 'removida') { st.textContent = 'Senha cancelada'; sub.textContent = 'Essa senha saiu da fila. Fale com a Leidi se foi engano.'; }
 else {
 var antes = d.tickets.filter(function(t){ return t.n < n && t.st === 'espera'; }).length;
@@ -370,7 +371,7 @@ sub.textContent = d.atual ? 'Vez agora: senha ' + pad(d.atual) + '.' : 'Ainda n�
 if (antes === 0) Aviso.disparar('proxima-' + n, 'Você é a próxima!', 'Senha ' + pad(n) + ': fique por perto.');
 }
 atualizarServs(document.getElementById('servs'));
-verificarBloq(d); document.getElementById('outra').classList.toggle('hidden', bloqueada());
+verificarBloq(d); document.getElementById('outra').classList.toggle('hidden', bloqueada()); document.getElementById('nova').classList.toggle('hidden', !precisaNova || bloqueada());
 document.getElementById('upd').textContent = conexao();
 document.getElementById('pausa').classList.toggle('hidden', !(d.pausada && meu && meu.st === 'espera'));
 document.getElementById('canc').classList.toggle('hidden', !(meu && meu.st === 'espera' && m && m.n === n && m.seg));
@@ -388,6 +389,7 @@ b.disabled = false; desenhar();
 };
 document.getElementById('av').onclick = async function(){ if (Aviso.ligado) Aviso.desativar(); else await Aviso.ativar(); desenhar(); };
 document.getElementById('outra').onclick = function(){ if (confirm('Pegar uma nova senha? A senha ' + pad(n) + ' continua na fila.')) { esquecerSenha(); location.hash = '#/pegar'; } };
+document.getElementById('pegar2').onclick = function(){ var mm = minhaSenha(); if (mm && mm.n === n) esquecerSenha(); location.hash = '#/pegar'; };
 Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
 function ehDona(){ try { return !!cfg() && !!localStorage.getItem('leidfila-chave'); } catch (e) { return false; } }
@@ -415,7 +417,7 @@ document.getElementById('cp').onclick = function(){ if (res && navigator.clipboa
 function telaDona(){
 if (!ehDona()) return telaPin();
 Feed.limparOuvintes();
-$app.innerHTML = '<h1>Fila de hoje</h1><p class="lead" id="cont">Carregando...</p>' +
+$app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">Carregando...</p>' +
 '<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div>' +
 '<div class="row"><button class="btn" id="prox">Chamar próxima</button><button class="btn sec" id="fim">Terminei o atendimento</button></div><div class="row"><button class="btn sec" id="pausar">Pausar a fila</button></div><p class="err" id="msg"></p>' +
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
@@ -570,11 +572,99 @@ else if (t.id === 'rest') { try { var n = JSON.parse(document.getElementById('bk
 Feed.ouvir(function(){ registrarHoje(); if (aba === 'hoje' && !corpo.contains(document.activeElement)) desenhar(); });
 Feed.iniciar(); registrarHoje(); desenhar();
 }
+/* ===== AGENDA (pagina ao lado da fila, so para a dona) ===== */
+var LEITOR_CADERNO = ''; // endereco do leitor de caderno (Cloudflare Worker). Pode deixar vazio e colar dentro do app.
+var AG_KEY = 'leid-agenda', AG_WK = 'leid-agenda-leitor';
+function agLer(){ try { var d = JSON.parse(localStorage.getItem(AG_KEY) || ''); if (d && d.dias) { d.cad = d.cad || {}; return d; } } catch (e) {} return {dias: {}, cad: {}}; }
+function agSalvar(d){ localStorage.setItem(AG_KEY, JSON.stringify(d)); }
+function kIso(k){ return k.slice(0, 4) + '-' + k.slice(4, 6) + '-' + k.slice(6, 8); }
+function kSoma(k, n){ return new Date(Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8) + n, 12)).toISOString().slice(0, 10).replace(/-/g, ''); }
+function kRotulo(k){ return new Date(kIso(k) + 'T12:00:00Z').toLocaleDateString('pt-BR', {weekday: 'long', day: '2-digit', month: 'long', timeZone: 'UTC'}); }
+function agMin(h){ var p = h.split(':'); return +p[0] * 60 + +p[1]; }
+function agTaxa(s){ var m = /taxa\s*ok\s*(\d+(?:[.,]\d+)?)?/i.exec(s); if (!m) return {fee: 0, v: 0, rest: s.trim()}; return {fee: 1, v: m[1] ? parseFloat(m[1].replace(',', '.')) : 0, rest: s.replace(m[0], '').trim()}; }
+function agSoma(a){ return a.reduce(function(s, x){ return s + (+x.v || 0); }, 0); }
+function abas(on){
+return '<div class="row" style="justify-content:center;margin:0 0 14px"><a class="btn small' + (on === 'fila' ? '' : ' sec') + '" href="#/dona" style="text-decoration:none">Fila</a><a class="btn small' + (on === 'agenda' ? '' : ' sec') + '" href="#/dona/agenda" style="text-decoration:none">Agenda</a></div><p class="small" style="text-align:center;margin:-6px 0 10px">' + (on === 'fila' ? 'Deslize para o lado para ver a agenda ›' : '‹ Deslize para o lado para voltar à fila') + '</p>';
+}
+(function(){ var x0 = 0, y0 = 0, ok = false;
+document.addEventListener('touchstart', function(e){ var t = e.target; ok = !(t.closest && t.closest('input,textarea,select')); x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
+document.addEventListener('touchend', function(e){ if (!ok || !ehDona()) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+if (Math.abs(dx) < 90 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+if (location.hash === '#/dona' && dx < 0) location.hash = '#/dona/agenda';
+else if (location.hash === '#/dona/agenda' && dx > 0) location.hash = '#/dona'; }, {passive: true});
+})();
+var agDia = null, agRev = null, agMsg = '';
+function telaAgenda(){
+if (!ehDona()) return telaPin();
+Feed.limparOuvintes();
+if (!agDia) agDia = dia();
+function desenhar(){
+var d = agLer(), lista = (d.dias[agDia] || []).slice().sort(function(a, b){ return agMin(a.h) - agMin(b.h); });
+var reais = lista.filter(function(x){ return x.n; }), cad = d.cad[agDia] || [];
+var h = abas('agenda') + '<h1>Agenda</h1>' +
+'<div class="row" style="justify-content:center;align-items:center;flex-wrap:nowrap"><button class="btn sec small" data-g="-1">‹</button><b style="flex:1;text-align:center;font-size:17px;color:var(--g1)">' + esc(kRotulo(agDia)) + '</b><button class="btn sec small" data-g="1">›</button></div>' +
+'<div class="row" style="justify-content:center"><button class="btn sec small" data-g="hoje">Hoje</button><input type="date" id="agdt" value="' + kIso(agDia) + '" style="width:auto;padding:8px;font-size:15px"></div>' +
+'<p class="ok" style="text-align:center">' + reais.length + ' atendimento(s) · ' + reais.filter(function(x){ return x.done; }).length + ' feito(s) · taxas pagas ' + brl(agSoma(reais.filter(function(x){ return x.fee; }))) + '</p>';
+h += reais.length ? lista.map(function(x){ if (!x.n) return ''; var i = d.dias[agDia].indexOf(x);
+return '<div class="item" style="' + (x.done ? 'opacity:.45' : '') + '"><div><b>' + esc(x.h) + '</b> ' + esc(x.n) + (x.fee ? '<br><span class="small">taxa ok' + (x.v ? ' · ' + brl(x.v) : '') + '</span>' : '') + '</div><div style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-d="' + i + '" ' + (x.done ? 'checked' : '') + ' style="width:26px;height:26px"><button class="btn sec small" data-x="' + i + '">✕</button></div></div>'; }).join('') : '<p class="small" style="text-align:center;margin:24px 0">Nenhum atendimento marcado neste dia.</p>';
+if (cad.length) h += '<h2>Caderno do dia</h2>' + cad.map(function(x){ return '<div class="item"><div>' + esc(x.s) + '</div><b>' + brl(x.v) + '</b></div>'; }).join('') + '<p class="ok">' + cad.length + ' atendimento(s) · <b>' + brl(agSoma(cad)) + '</b></p>';
+h += '<h2>Foto do caderno</h2><p class="small">Tire a foto da página do dia. O app lê, você confere e salva.</p><input type="file" id="agph" accept="image/*" style="color:var(--txt)"><div id="agrev">' + revHtml() + '</div>' +
+'<p class="small" id="agmsg">' + esc(agMsg) + '</p>' +
+'<h2>Colar a lista do dia</h2><p class="small">Cole o texto "Agendamento pro dia 28/11" do jeito que você manda. Vários dias de uma vez também. Substitui o que já tinha nesses dias.</p><textarea id="agpaste" rows="5" style="width:100%;background:#0b0909;color:var(--g1);border:1px solid var(--g3);border-radius:10px;padding:10px;font:inherit"></textarea><div class="row"><button class="btn" id="agimp">Importar</button></div>' +
+'<h2>Adicionar atendimento</h2><label>Horário</label><input type="text" id="agh" placeholder="ex: 15:30"><label>Cliente e serviço</label><input type="text" id="agn" placeholder="ex: Luana D+H"><label>Taxa paga (R$, deixe vazio se não pagou)</label><input type="text" id="agv" inputmode="decimal"><div class="row"><button class="btn" id="agadd">Adicionar</button></div>' +
+'<label>Endereço do leitor de caderno (configura uma vez)</label><input type="text" id="agwk" value="' + esc(localStorage.getItem(AG_WK) || LEITOR_CADERNO) + '" placeholder="https://....workers.dev">' +
+'<div class="note">A agenda fica guardada só neste celular, junto com os registros. Se limpar os dados do navegador, some.</div>';
+$app.innerHTML = h;
+}
+function revHtml(){
+if (!agRev) return '';
+var t = agSoma(agRev.items), tem = agRev.total != null, bate = tem && Math.abs(t - agRev.total) < 0.005;
+return '<p class="small">Data lida: <input type="date" id="agrd" value="' + kIso(agRev.date) + '" style="width:auto;padding:8px;font-size:15px"></p>' +
+agRev.items.map(function(x, i){ return '<div class="item" style="gap:8px"><input type="text" data-rs="' + i + '" value="' + esc(x.s) + '" style="flex:1;padding:9px"><input type="text" inputmode="decimal" data-rv="' + i + '" value="' + String(x.v).replace('.', ',') + '" style="width:92px;padding:9px"></div>'; }).join('') +
+'<p class="ok">Soma: <b>' + brl(t) + '</b> · Total do caderno: ' + (tem ? brl(agRev.total) : 'não achei') + ' · <b style="color:' + (bate ? '#9be3ac' : '#ff9a8a') + '">' + (bate ? 'confere ✓' : (tem ? 'não bate, confira' : 'confira')) + '</b></p>' +
+'<div class="row"><button class="btn" id="agsv">Salvar no dia</button><button class="btn sec" id="agcx">Descartar</button></div>';
+}
+$app.onclick = function(e){ if (location.hash !== '#/dona/agenda') return; var b = e.target.closest('button'); if (!b) return; var d = agLer();
+if (b.hasAttribute('data-g')) { var g = b.getAttribute('data-g'); agDia = g === 'hoje' ? dia() : kSoma(agDia, +g); desenhar(); return; }
+if (b.hasAttribute('data-x')) { if (b.dataset.s) { d.dias[agDia].splice(+b.getAttribute('data-x'), 1); agSalvar(d); desenhar(); } else { b.dataset.s = 1; b.textContent = 'Tirar?'; } return; }
+if (b.id === 'agadd') { var hh = document.getElementById('agh').value.trim().replace(/h/i, ':'), nn = document.getElementById('agn').value.trim(); if (/^\d{1,2}$/.test(hh)) hh += ':00'; if (!/^\d{1,2}:\d{2}$/.test(hh) || !nn) { agMsg = 'Preencha horário (ex: 15:30) e cliente.'; desenhar(); return; }
+var vv = document.getElementById('agv').value.trim(); (d.dias[agDia] = d.dias[agDia] || []).push({h: hh.padStart(5, '0'), n: nn, fee: vv ? 1 : 0, v: vv ? numv(vv) : 0, done: 0}); agMsg = ''; agSalvar(d); desenhar(); return; }
+if (b.id === 'agimp') { var dd = null, dias = {}, cnt = 0, ano = dia().slice(0, 4);
+document.getElementById('agpaste').value.split('\n').forEach(function(l){ l = l.trim(); var m = /pro dia\*?\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/i.exec(l);
+if (m) { var y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : +ano; dd = String(y) + ('0' + m[2]).slice(-2) + ('0' + m[1]).slice(-2); dias[dd] = []; return; }
+m = /^(\d{1,2}):(\d{2})\s*-\s*(.*)$/.exec(l); if (m && dd) { var p = agTaxa(m[3]); dias[dd].push({h: ('0' + m[1]).slice(-2) + ':' + m[2], n: p.rest, fee: p.fee, v: p.v, done: 0}); if (p.rest) cnt++; } });
+var ks = Object.keys(dias); if (!ks.length) { agMsg = 'Não achei nenhum dia. Confira se tem "Agendamento pro dia 28/11".'; desenhar(); return; }
+ks.forEach(function(k){ d.dias[k] = dias[k]; }); agSalvar(d); agDia = ks[0]; agMsg = 'Pronto: ' + cnt + ' atendimento(s) em ' + ks.length + ' dia(s).'; desenhar(); return; }
+if (b.id === 'agcx') { agRev = null; desenhar(); return; }
+if (b.id === 'agsv') { var k = agRev.date; d.cad[k] = agRev.items.map(function(x){ return {s: x.s, v: x.v}; }); agSalvar(d); agDia = k; agRev = null; agMsg = 'Caderno salvo ✓'; desenhar(); }
+};
+$app.onchange = function(e){ if (location.hash !== '#/dona/agenda') return; var t = e.target, d = agLer();
+if (t.hasAttribute('data-d')) { d.dias[agDia][+t.getAttribute('data-d')].done = t.checked ? 1 : 0; agSalvar(d); desenhar(); }
+else if (t.id === 'agdt') { if (t.value) { agDia = t.value.replace(/-/g, ''); desenhar(); } }
+else if (t.id === 'agwk') { localStorage.setItem(AG_WK, t.value.trim()); }
+else if (t.id === 'agrd') { if (t.value) agRev.date = t.value.replace(/-/g, ''); }
+else if (t.hasAttribute('data-rs')) { agRev.items[+t.getAttribute('data-rs')].s = t.value; }
+else if (t.hasAttribute('data-rv')) { agRev.items[+t.getAttribute('data-rv')].v = numv(t.value); desenhar(); }
+else if (t.id === 'agph') { lerFoto(t.files[0]); }
+};
+async function lerFoto(f){ if (!f) return; var w = (localStorage.getItem(AG_WK) || LEITOR_CADERNO || '').trim(), m = document.getElementById('agmsg');
+if (!w) { m.textContent = 'Falta o endereço do leitor (campo no fim da página).'; return; }
+m.textContent = 'Lendo a foto...';
+try { var img = await createImageBitmap(f), sc = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+var b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1], res = await comTimeout(w, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({image: b64})}, 45000);
+if (!res.ok) throw new Error('erro ' + res.status); var r = await res.json(); if (!r.items || !r.items.length) throw new Error('não achei linhas');
+var dt = (r.date || '').replace(/-/g, ''); if (!/^\d{8}$/.test(dt)) dt = agDia;
+agRev = {date: dt, total: typeof r.total === 'number' ? r.total : null, items: r.items.map(function(x){ return {s: String(x.service || ''), v: numv(x.value)}; })}; agMsg = ''; desenhar(); }
+catch (err) { m.textContent = 'Não consegui ler a foto (' + err.message + '). Tente de novo com mais luz.'; } }
+desenhar();
+}
+/* ===== FIM AGENDA ===== */
 function render(){
 var h = location.hash.replace(/^#/, '') || '/';
 var m = h.match(/^\/senha\/(\d+)/);
 if (m) return telaStatus(parseInt(m[1], 10));
 if (h === '/dona') return telaDona();
+if (h === '/dona/agenda') return telaAgenda();
 if (h === '/dona/caixa') return telaCaixa();
 if (h === '/gerar') return telaGerar();
 var minha = minhaSenha();
