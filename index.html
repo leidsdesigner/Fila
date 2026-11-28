@@ -63,6 +63,7 @@ footer a{color:var(--soft)}
 .car-dots{display:flex;gap:7px}
 .car-dots i{width:6px;height:6px;border-radius:50%;background:#4a3231;display:block;transition:all .2s}
 .car-dots i.on{background:var(--g1);width:18px;border-radius:4px}
+.wrap{touch-action:pan-y}
 .toast{position:fixed;left:12px;right:12px;bottom:16px;max-width:536px;margin:0 auto;background:#241a19;border:1px solid var(--g3);border-radius:12px;padding:10px 14px;display:none;justify-content:space-between;align-items:center;gap:10px;z-index:99;color:var(--g1);box-shadow:0 6px 24px rgba(0,0,0,.6)}
 </style>
 </head>
@@ -602,11 +603,32 @@ var t = function(id, nome, href){ return '<a class="btn small' + (on === id ? ''
 var dica = {fila: 'Deslize para o lado para ver a agenda ›', agenda: '‹ Fila · deslize para o lado · Resumo ›', resumo: '‹ Agenda · deslize para o lado · Registros ›', registros: '‹ Deslize para o lado para voltar ao resumo'};
 return '<div class="row" style="justify-content:center;gap:8px;margin:0 0 12px">' + t('fila', 'Fila', '#/dona') + t('agenda', 'Agenda', '#/dona/agenda') + t('resumo', 'Resumo', '#/dona/resumo') + t('registros', 'Registros', '#/dona/caixa') + '</div><p class="small" style="text-align:center;margin:-4px 0 10px">' + dica[on] + '</p>';
 }
-(function(){ var x0 = 0, y0 = 0, ok = false;
-document.addEventListener('touchstart', function(e){ var t = e.target; ok = !(t.closest && t.closest('input,textarea,select')); x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive: true});
-document.addEventListener('touchend', function(e){ if (!ok || !ehDona()) return; var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-if (Math.abs(dx) < 90 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-var ordem = ['#/dona', '#/dona/agenda', '#/dona/resumo', '#/dona/caixa'], p = ordem.indexOf(location.hash); if (p < 0) return; var q = p + (dx < 0 ? 1 : -1); if (q >= 0 && q < ordem.length) location.hash = ordem[q]; }, {passive: true});
+(function(){
+var ordem = ['#/dona', '#/dona/agenda', '#/dona/resumo', '#/dona/caixa'], W = document.querySelector('.wrap') || $app;
+var rm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null, busy = false, st = null, entrada = 0, ultimo = ordem.indexOf(location.hash);
+function idx(){ return ordem.indexOf(location.hash); }
+function anima(){ return !(rm && rm.matches); }
+function livre(){ W.style.transition = 'none'; W.style.transform = ''; W.style.willChange = ''; document.documentElement.style.overflowX = ''; busy = false; }
+document.addEventListener('touchstart', function(e){ st = null; if (busy || idx() < 0 || e.touches.length !== 1 || !ehDona()) return; var t = e.target; if (t.closest && t.closest('input,textarea,select')) return; st = {x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), eixo: null, dx: 0}; }, {passive: true});
+document.addEventListener('touchmove', function(e){ if (!st) return; var dx = e.touches[0].clientX - st.x, dy = e.touches[0].clientY - st.y;
+if (!st.eixo) { if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; st.eixo = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y'; if (st.eixo === 'x' && anima()) { W.style.willChange = 'transform'; document.documentElement.style.overflowX = 'hidden'; } }
+if (st.eixo !== 'x') return; st.dx = dx; if (!anima()) return;
+var alvo = idx() + (dx < 0 ? 1 : -1), fora = alvo < 0 || alvo >= ordem.length;
+W.style.transition = 'none'; W.style.transform = 'translateX(' + Math.round(fora ? dx * 0.25 : dx) + 'px)'; }, {passive: true});
+document.addEventListener('touchend', function(e){ if (!st) return; var s = st; st = null; if (s.eixo !== 'x') return;
+var dx = s.dx, dir = dx < 0 ? 1 : -1, alvo = idx() + dir, v = Math.abs(dx) / Math.max(1, Date.now() - s.t);
+var vai = (Math.abs(dx) > 90 || (Math.abs(dx) > 35 && v > 0.5)) && alvo >= 0 && alvo < ordem.length;
+if (!anima()) { if (vai) location.hash = ordem[alvo]; return; }
+busy = true;
+if (!vai) { W.style.transition = 'transform 180ms ease'; W.style.transform = 'translateX(0)'; setTimeout(livre, 200); return; }
+W.style.transition = 'transform 150ms ease-in'; W.style.transform = 'translateX(' + (-dir * window.innerWidth) + 'px)';
+setTimeout(function(){ entrada = dir; location.hash = ordem[alvo]; }, 150); }, {passive: true});
+document.addEventListener('touchcancel', function(){ st = null; if (W.style.transform) livre(); }, {passive: true});
+window.addEventListener('hashchange', function(){ var n = idx(), antes = ultimo, dir = entrada || (n > antes ? 1 : -1); entrada = 0; ultimo = n;
+if (n < 0 || antes < 0 || !anima()) { livre(); return; }
+window.scrollTo(0, 0); busy = true; document.documentElement.style.overflowX = 'hidden';
+W.style.transition = 'none'; W.style.transform = 'translateX(' + (dir * window.innerWidth) + 'px)'; void W.offsetWidth;
+W.style.transition = 'transform 200ms ease-out'; W.style.transform = 'translateX(0)'; setTimeout(livre, 230); });
 })();
 var agDia = null, agRev = null, agMsg = '';
 function telaAgenda(){
