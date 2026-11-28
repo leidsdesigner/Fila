@@ -270,6 +270,7 @@ function textoBloq(){ return 'Você já foi atendida hoje. Na próxima visita, l
 function esquecerSenha(){ try { localStorage.removeItem('leidfila-minha'); } catch (e) {} }
 function aviso(){
 return '<div class="note"><b>Fila só para:</b> ' + SERVICOS_FILA.map(esc).join(', ') + '.<br><b>Por agendamento no WhatsApp:</b> ' + esc(SERVICOS_AGENDA) + '.<br>Com horário marcado ou quer agendar? <a href="https://wa.me/' + WHATSAPP + '">Fale com a Leidi no WhatsApp</a>.</div>' +
+'<div class="note" style="font-size:16px"><b>Não é permitido guardar lugar para outra pessoa.</b><br>A senha vale só para quem está presente.</div>' +
 '<div class="note"><b>Tolerância de 5 minutos.</b> Se não estiver aqui quando for sua vez, a próxima cliente é chamada, e você passa para o final da fila.</div>';
 }
 function btnZap(){ return '<div class="row" style="justify-content:center"><a class="btn sec" style="text-decoration:none;text-align:center" href="https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent('Oi! Quero agendar microblading ou microlabial.') + '">Agendar microblading ou microlabial no WhatsApp</a></div>'; }
@@ -417,6 +418,7 @@ o.textContent = 'Criando...'; res = "var CHAVE_DONA = '" + await gerarChave(p) +
 };
 document.getElementById('cp').onclick = function(){ if (res && navigator.clipboard) navigator.clipboard.writeText(res); };
 }
+function etqDe(id){ try { var m = JSON.parse(localStorage.getItem('leidfila-etq') || '{}'); return m.d === dia() && m.e && m.e[id] ? ' · ' + esc(m.e[id]) : ''; } catch (e) { return ''; } }
 function telaDona(){
 if (!ehDona()) return telaPin();
 Feed.limparOuvintes();
@@ -424,19 +426,20 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div>' +
 '<div class="row"><button class="btn" id="prox">Chamar próxima</button><button class="btn sec" id="fim">Terminei o atendimento</button></div><div class="row"><button class="btn sec" id="pausar">Pausar a fila</button></div><p class="err" id="msg"></p>' +
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
+'<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + SERVICOS_FILA.map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
 '<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button></div>' +
 '<h2>Resumo do dia</h2><div id="resumo" class="small">Carregando...</div>' +
 '<h2>Começar do zero</h2><p class="small">Apaga todos os números e volta para a senha 001. As clientes com senha antiga veem "Fila reiniciada".</p>' +
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
-'<div class="note">A fila guarda só números e o serviço, sem nomes. Ela também zera sozinha a cada dia.</div>';
+'<div class="note">A fila guarda só números e o serviço, sem nomes (a etiqueta fica só neste celular). Ela também zera sozinha a cada dia.</div>';
 var ocupado = false, confirmando = false, tmr = null, autoPub = false;
 function desenhar(){
 var d = derivar(Feed.eventos);
 var esp = d.tickets.filter(function(t){ return t.st === 'espera'; });
 var at = d.tickets.filter(function(t){ return t.st === 'atual'; })[0];
 document.getElementById('cont').textContent = esp.length + ' esperando';
-document.getElementById('agora').innerHTML = at ? '<b style="color:var(--g1);font-size:20px">Senha ' + pad(at.n) + '</b> · ' + esc(at.s) : 'Ninguém sendo atendida agora.';
-document.getElementById('lista').innerHTML = esp.length ? esp.map(function(t, i){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + ' · ' + (i === 0 ? 'é a próxima' : i + ' na frente') + '</span></div><button class="btn sec small" data-x="' + t.n + '">Tirar da fila</button></div>'; }).join('') : '<p class="small">Fila vazia. ' + pl(d.total, 'senha', 'senhas') + ' hoje.</p>';
+document.getElementById('agora').innerHTML = at ? '<b style="color:var(--g1);font-size:20px">Senha ' + pad(at.n) + '</b> · ' + esc(at.s) + etqDe(at.id) : 'Ninguém sendo atendida agora.';
+document.getElementById('lista').innerHTML = esp.length ? esp.map(function(t, i){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + etqDe(t.id) + ' · ' + (i === 0 ? 'é a próxima' : i + ' na frente') + '</span></div><button class="btn sec small" data-x="' + t.n + '">Tirar da fila</button></div>'; }).join('') : '<p class="small">Fila vazia. ' + pl(d.total, 'senha', 'senhas') + ' hoje.</p>';
 document.getElementById('upd').textContent = conexao();
 registrarHoje();
 if (!autoPub && Feed.ok && !listaPublicada(Feed.eventos)) { autoPub = true; setTimeout(function(){ if (!listaPublicada(Feed.eventos)) publicarLista().catch(function(){}); }, 2500); }
@@ -469,6 +472,27 @@ lb.onclick = function(){
 if (!confirmando) { confirmando = true; lb.textContent = 'Confirmar: apagar tudo agora'; lb.className = 'btn'; tmr = setTimeout(function(){ confirmando = false; lb.textContent = 'Limpar a fila e recomeçar'; lb.className = 'btn sec'; }, 6000); return; }
 clearTimeout(tmr); confirmando = false; lb.textContent = 'Limpar a fila e recomeçar'; lb.className = 'btn sec';
 acao(function(){ return {k: 'r', t: Date.now()}; });
+};
+var EK = 'leidfila-etq';
+document.getElementById('mdar').onclick = async function(){
+var bt = this, res = document.getElementById('mres'), sv = document.getElementById('msrv').value, et = document.getElementById('metq').value.trim().slice(0, 30);
+if (bt.disabled || ocupado) return; bt.disabled = true; res.innerHTML = '<p class="small">Gerando...</p>';
+try {
+var id = (await sha('manual|' + codigo() + '|' + Date.now())).slice(0, 32);
+await enviar({k: 'c', id: id, s: sv});
+var n = 0;
+for (var i = 0; i < 8 && !n; i++) {
+var meu = derivar(Feed.eventos).tickets.filter(function(t){ return t.id === id; })[0];
+if (!meu) { try { meu = derivar(await Feed.ler()).tickets.filter(function(t){ return t.id === id; })[0]; } catch (e) {} }
+if (meu) n = meu.n; else await new Promise(function(r){ setTimeout(r, 700); });
+}
+if (!n) throw new Error('nao achei');
+if (et) { try { var m = JSON.parse(localStorage.getItem(EK) || '{}'); if (m.d !== dia()) m = {d: dia(), e: {}}; m.e[id] = et; localStorage.setItem(EK, JSON.stringify(m)); } catch (e) {} }
+res.innerHTML = '<p class="ok" style="margin:14px 0 0">Senha entregue</p><div class="big">' + pad(n) + '</div><p class="small">' + esc(sv) + (et ? ' · ' + esc(et) : '') + '</p>';
+document.getElementById('metq').value = '';
+desenhar();
+} catch (e) { res.innerHTML = '<p class="err">Não consegui gerar a senha. Confira a internet e tente de novo. Se não aparecer na lista, não foi criada.</p>'; }
+bt.disabled = false;
 };
 Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
