@@ -30,7 +30,8 @@ a{color:var(--g1)}
 .btn.sec{background:transparent;border:1px solid var(--g3);color:var(--txt)}
 .btn.small{padding:9px 14px;min-height:40px;font-size:14px}
 .btn:disabled{opacity:.5}
-.btn.hero{display:block;width:100%;text-align:center;padding:18px 20px;font-size:20px;border-radius:14px;box-shadow:0 0 22px rgba(205,140,125,.45);text-decoration:none}
+.btn.hero{display:block;width:100%;text-align:center;padding:20px 22px;font-size:21px;border-radius:14px;box-shadow:0 0 22px rgba(205,140,125,.45);text-decoration:none;animation:pulso 2.4s ease-in-out infinite}
+@keyframes pulso{0%,100%{box-shadow:0 0 16px rgba(205,140,125,.35)}50%{box-shadow:0 0 34px rgba(240,200,180,.7)}}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
 input[type=text],input[type=password],input[type=tel]{width:100%;padding:13px;border-radius:10px;border:1px solid var(--g3);background:#0b0909;color:var(--g1);font:inherit;font-size:17px}
 label{font-size:14px;color:var(--soft);display:block;margin-top:12px}
@@ -265,8 +266,9 @@ function minhaSenha(){ try { var v = JSON.parse(localStorage.getItem('leidfila-m
 function guardarSenha(n, id, seg){ try { localStorage.setItem('leidfila-minha', JSON.stringify({dia: dia(), n: n, id: id, seg: seg})); } catch (e) {} }
 function bloqueada(){ try { return localStorage.getItem('leidfila-bloq') === dia(); } catch (e) { return false; } }
 function marcarBloq(){ try { localStorage.setItem('leidfila-bloq', dia()); } catch (e) {} }
+function limparBloq(){ try { localStorage.removeItem('leidfila-bloq'); } catch (e) {} }
 function verificarBloq(d){ var m = minhaSenha(); if (!m || !d) return; var t = d.tickets.filter(function(x){ return x.id === m.id; })[0]; if (t && (t.st === 'atual' || t.st === 'atendida')) marcarBloq(); }
-function textoBloq(){ return 'Você já foi atendida hoje. Na próxima visita, leia o QR do estúdio de novo para pegar uma senha.'; }
+function textoBloq(){ return 'Você já foi atendida hoje. Se for para outro serviço ou outra pessoa, é só pegar outra senha.'; }
 function esquecerSenha(){ try { localStorage.removeItem('leidfila-minha'); } catch (e) {} }
 function aviso(){
 return '<div class="note"><b>Fila só para:</b> ' + SERVICOS_FILA.map(esc).join(', ') + '.<br><b>Por agendamento no WhatsApp:</b> ' + esc(SERVICOS_AGENDA) + '.<br>Com horário marcado ou quer agendar? <a href="https://wa.me/' + WHATSAPP + '">Fale com a Leidi no WhatsApp</a>.</div>' +
@@ -326,10 +328,12 @@ else r.textContent = 'Não achei nenhuma senha guardada neste celular. Se você 
 };
 document.getElementById('ver').onclick = function(){ var n = parseInt(document.getElementById('num').value.replace(/\D/g, ''), 10); if (n > 0) location.hash = '#/senha/' + pad(n); };
 var btn = document.getElementById('pegar');
-function pausa(){ atualizarServs(document.getElementById('servs')); var dd = derivar(Feed.eventos); verificarBloq(dd); var p = dd.pausada, bl = bloqueada(); document.getElementById('pausa').classList.toggle('hidden', !p || bl); document.getElementById('bloq').classList.toggle('hidden', !bl); btn.disabled = p || bl; btn.textContent = bl ? 'Senha já atendida hoje' : p ? 'Fila em pausa' : 'Pegar minha senha'; }
+function pausa(){ atualizarServs(document.getElementById('servs')); var dd = derivar(Feed.eventos); verificarBloq(dd); var p = dd.pausada, bl = bloqueada(); document.getElementById('pausa').classList.toggle('hidden', !p || bl); document.getElementById('bloq').classList.toggle('hidden', !bl); btn.disabled = p; btn.textContent = p ? 'Fila em pausa' : 'Pegar minha senha'; }
 Feed.ouvir(pausa); Feed.iniciar(); pausa();
 btn.onclick = async function(){
-verificarBloq(derivar(Feed.eventos)); if (derivar(Feed.eventos).pausada || bloqueada()) return;
+verificarBloq(derivar(Feed.eventos)); if (derivar(Feed.eventos).pausada) return;
+if (bloqueada() && !confirm('Você já foi atendida hoje. Pegar outra senha mesmo assim?')) return;
+limparBloq();
 btn.disabled = true; btn.textContent = 'Pegando...'; document.getElementById('erro').textContent = '';
 var seg = codigo(), id = (await sha(seg)).slice(0, 32);
 try {
@@ -342,7 +346,7 @@ if (!meu) { try { d = derivar(await Feed.ler()); meu = d.tickets.filter(function
 if (meu) n = meu.n; else await new Promise(function(r){ setTimeout(r, 700); });
 }
 if (!n) throw new Error('nao achei');
-guardarSenha(n, id, seg);
+guardarSenha(n, id, seg); limparBloq();
 location.hash = '#/senha/' + pad(n);
 } catch (e) {
 document.getElementById('erro').textContent = 'Não consegui pegar a senha. Confira a internet e tente de novo.';
@@ -375,7 +379,7 @@ sub.textContent = d.atual ? 'Vez agora: senha ' + pad(d.atual) + '.' : 'Ainda n�
 if (antes === 0) Aviso.disparar('proxima-' + n, 'Você é a próxima!', 'Senha ' + pad(n) + ': fique por perto.');
 }
 atualizarServs(document.getElementById('servs'));
-verificarBloq(d); document.getElementById('outra').classList.toggle('hidden', bloqueada()); document.getElementById('nova').classList.toggle('hidden', !precisaNova || bloqueada());
+verificarBloq(d); document.getElementById('outra').classList.remove('hidden'); document.getElementById('nova').classList.toggle('hidden', !(precisaNova || bloqueada()));
 document.getElementById('upd').textContent = conexao();
 document.getElementById('pausa').classList.toggle('hidden', !(d.pausada && meu && meu.st === 'espera'));
 document.getElementById('canc').classList.toggle('hidden', !(meu && meu.st === 'espera' && m && m.n === n && m.seg));
@@ -392,8 +396,8 @@ catch (e) { alert('Não consegui cancelar. Confira a internet e tente de novo.')
 b.disabled = false; desenhar();
 };
 document.getElementById('av').onclick = async function(){ if (Aviso.ligado) Aviso.desativar(); else await Aviso.ativar(); desenhar(); };
-document.getElementById('outra').onclick = function(){ if (confirm('Pegar uma nova senha? A senha ' + pad(n) + ' continua na fila.')) { esquecerSenha(); location.hash = '#/pegar'; } };
-document.getElementById('pegar2').onclick = function(){ var mm = minhaSenha(); if (mm && mm.n === n) esquecerSenha(); location.hash = '#/pegar'; };
+document.getElementById('outra').onclick = function(){ if (confirm('Pegar uma nova senha? A senha ' + pad(n) + ' continua na fila.')) { esquecerSenha(); limparBloq(); location.hash = '#/pegar'; } };
+document.getElementById('pegar2').onclick = function(){ if (bloqueada() && !confirm('Você já foi atendida hoje. Pegar outra senha mesmo assim?')) return; limparBloq(); var mm = minhaSenha(); if (mm && mm.n === n) esquecerSenha(); location.hash = '#/pegar'; };
 Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
 function ehDona(){ try { return !!cfg() && !!localStorage.getItem('leidfila-chave'); } catch (e) { return false; } }
