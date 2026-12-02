@@ -200,10 +200,12 @@ if (!r.ok) throw new Error('enviar ' + r.status);
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) { Feed.iniciar(); Feed.ler().catch(function(){}); } });
 function limparLista(t){
 try { var a = JSON.parse(t); if (!Array.isArray(a) || a.length > 40) return null; var out = [];
-a.forEach(function(x){ if (Array.isArray(x) && typeof x[0] === 'string' && x[0].length <= 60) out.push([x[0], Math.max(0, Math.min(100000, Number(x[1]) || 0)), x[2] ? 1 : 0]); });
+a.forEach(function(x){ if (Array.isArray(x) && typeof x[0] === 'string' && x[0].length <= 60) out.push([x[0], Math.max(0, Math.min(100000, Number(x[1]) || 0)), x[2] ? 1 : 0, x[3] ? 1 : 0]); });
 return out; } catch (e) { return null; }
 }
-function listaPublicada(eventos){ var l = null; eventos.forEach(function(e){ if (e.k === 's') l = limparLista(e.n); }); return l; }
+var LISTA_APOS = 1796224100; /* listas publicadas antes desta versao (hora do servidor) sao ignoradas */
+function listaPublicada(eventos){ var l = null; eventos.forEach(function(e){ if (e.k === 's' && (e._t || 0) >= LISTA_APOS) l = limparLista(e.n); }); return l; }
+function filaServicos(){ var l = listaPublicada(Feed.eventos), a = l ? l.filter(function(x){ return x[3]; }).map(function(x){ return x[0]; }) : []; return a.length ? a : SERVICOS_FILA; }
 function blocoServicos(eventos){
 var l = listaPublicada(eventos) || PRECOS_PADRAO, cards = [];
 l.forEach(function(x){
@@ -275,7 +277,7 @@ function verificarBloq(d){ var m = minhaSenha(); if (!m || !d) return; var t = d
 function textoBloq(){ return 'Você já foi atendida hoje. Se for para outro serviço ou outra pessoa, é só pegar outra senha.'; }
 function esquecerSenha(){ try { localStorage.removeItem('leidfila-minha'); } catch (e) {} }
 function aviso(){
-return '<div class="note"><b>Fila só para:</b> ' + SERVICOS_FILA.map(esc).join(', ') + '.<br><b>Por agendamento no WhatsApp:</b> ' + esc(SERVICOS_AGENDA) + '.<br>Com horário marcado ou quer agendar? <a href="https://wa.me/' + WHATSAPP + '">Fale com a Leidi no WhatsApp</a>.</div>' +
+return '<div class="note"><b>Fila só para:</b> ' + '<span class="fsp">' + filaServicos().map(esc).join(', ') + '</span>' + '.<br><b>Por agendamento no WhatsApp:</b> ' + esc(SERVICOS_AGENDA) + '.<br>Com horário marcado ou quer agendar? <a href="https://wa.me/' + WHATSAPP + '">Fale com a Leidi no WhatsApp</a>.</div>' +
 '<div class="note" style="font-size:16px"><b>Não é permitido guardar lugar para outra pessoa.</b><br>A senha vale só para quem está presente.</div>' +
 '<div class="note"><b>Tolerância de 5 minutos.</b> Se não estiver aqui quando for sua vez, a próxima cliente é chamada, e você passa para o final da fila.</div>';
 }
@@ -310,7 +312,7 @@ document.addEventListener('pointerdown', function(){ if (Aviso.ligado) { try { i
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) { document.title = Aviso.titulo; if (Aviso.ligado) Aviso.segurarTela(); } });
 function telaPegar(){
 Feed.limparOuvintes();
-var servico = SERVICOS_FILA[0], minha = minhaSenha();
+var servico = filaServicos()[0], minha = minhaSenha();
 $app.innerHTML = '<h1>Pegue sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
 (minha ? '<div class="card"><div class="small">Você já tem uma senha hoje</div><div class="big">' + pad(minha.n) + '</div><div class="row" style="justify-content:center"><button class="btn" id="vermin">Ver minha vez</button></div></div>' : '') +
 '<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
@@ -321,8 +323,8 @@ aviso() + '<div id="servs"></div>' + btnZap() +
 '<label for="num">Ou digite o número da sua senha</label><input id="num" type="tel" inputmode="numeric" placeholder="Ex.: 004">' +
 '<div class="row"><button class="btn sec" id="ver">Ver minha vez</button></div>';
 var chips = document.getElementById('chips');
-function desenhar(){ chips.innerHTML = SERVICOS_FILA.map(function(s){ return '<button class="chip' + (s === servico ? ' on' : '') + '" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join(''); }
-desenhar();
+function desenhar(){ var fl = filaServicos(); if (fl.indexOf(servico) < 0) servico = fl[0]; Array.prototype.forEach.call(document.querySelectorAll('.fsp'), function(el){ el.innerHTML = fl.map(esc).join(', '); }); chips.innerHTML = fl.map(function(s){ return '<button class="chip' + (s === servico ? ' on' : '') + '" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join(''); }
+desenhar(); Feed.ouvir(desenhar);
 chips.addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b) { servico = b.getAttribute('data-s'); desenhar(); } });
 if (minha) document.getElementById('vermin').onclick = function(){ location.hash = '#/senha/' + pad(minha.n); };
 document.getElementById('qual').onclick = function(){
@@ -429,6 +431,33 @@ o.textContent = 'Criando...'; res = "var CHAVE_DONA = '" + await gerarChave(p) +
 document.getElementById('cp').onclick = function(){ if (res && navigator.clipboard) navigator.clipboard.writeText(res); };
 }
 function etqDe(id){ try { var m = JSON.parse(localStorage.getItem('leidfila-etq') || '{}'); return m.d === dia() && m.e && m.e[id] ? ' · ' + esc(m.e[id]) : ''; } catch (e) { return ''; } }
+function telaConfig(){
+if (!ehDona()) return telaPin();
+Feed.limparOuvintes(); Feed.iniciar();
+var db = dbLer(), lista = db.precos.map(function(p){ return {n: p.n, v: p.v, z: p.z ? 1 : 0, f: p.f ? 1 : 0}; });
+function ler(){ var rows = document.querySelectorAll('[data-r]'); Array.prototype.forEach.call(rows, function(r){ var i = +r.getAttribute('data-r'); if (!lista[i]) return; lista[i].n = r.querySelector('.cn').value.trim(); lista[i].v = numv(r.querySelector('.cv').value); lista[i].f = r.querySelector('.cf').checked ? 1 : 0; lista[i].z = r.querySelector('.cz').checked ? 1 : 0; }); }
+function desenhar(msg){
+$app.innerHTML = '<h1>Configurações</h1><p class="lead">Serviços e valores</p><p class="small">Mude o nome, o valor, adicione ou remova. Só vale depois de tocar em Salvar.</p>' +
+lista.map(function(p, i){ return '<div class="card" data-r="' + i + '"><label>Nome</label><input type="text" class="cn" maxlength="50" value="' + esc(p.n) + '"><label>Valor (R$)</label><input type="text" class="cv" inputmode="decimal" value="' + String(p.v).replace('.', ',') + '"><label style="display:flex;gap:10px;align-items:center;margin-top:10px"><input type="checkbox" class="cf"' + (p.f ? ' checked' : '') + ' style="width:22px;height:22px"> Aparece na fila (a cliente escolhe ao pegar a senha)</label><label style="display:flex;gap:10px;align-items:center;margin-top:6px"><input type="checkbox" class="cz"' + (p.z ? ' checked' : '') + ' style="width:22px;height:22px"> Valor pelo WhatsApp (sem preço fixo)</label><div class="row"><button class="btn sec small" data-rm="' + i + '">Remover este serviço</button></div></div>'; }).join('') +
+'<div class="row"><button class="btn sec" id="cadd">Adicionar serviço</button></div>' +
+'<div class="row"><button class="btn hero" id="csave">Salvar</button></div><p class="ok" id="cmsg">' + (msg || '') + '</p>' +
+'<div class="row"><a class="btn sec small" href="#/dona" style="text-decoration:none">Voltar para a fila</a></div>';
+document.getElementById('cadd').onclick = function(){ ler(); lista.push({n: '', v: 0, z: 0, f: 0}); desenhar(); window.scrollTo(0, document.body.scrollHeight); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-rm]'), function(b){ b.onclick = function(){ ler(); lista.splice(+b.getAttribute('data-rm'), 1); desenhar(); }; });
+document.getElementById('csave').onclick = async function(){
+ler(); var m = document.getElementById('cmsg'), b = this;
+var limpa = lista.filter(function(p){ return p.n; });
+if (!limpa.length) { m.className = 'err'; m.textContent = 'Deixe pelo menos um serviço.'; return; }
+b.disabled = true; m.className = 'small'; m.textContent = 'Salvando...';
+var d2 = dbLer(); d2.precos = limpa; dbSalvar(d2);
+var ok = false; try { ok = await publicarLista(); } catch (e) {}
+b.disabled = false;
+if (ok) { m.className = 'ok'; m.textContent = 'Salvo. As clientes já veem os serviços e valores novos.'; }
+else { m.className = 'err'; m.textContent = 'Salvei no seu celular, mas as clientes ainda não receberam. Toque em Salvar de novo.'; }
+};
+}
+desenhar();
+}
 function telaDona(){
 if (!ehDona()) return telaPin();
 Feed.limparOuvintes();
@@ -436,8 +465,8 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div><div id="espera5" class="small"></div><div class="row hidden" id="rnv"><button class="btn sec" id="nv">Cliente chegou</button></div>' +
 '<div class="row"><button class="btn" id="prox">Chamar próxima</button><button class="btn sec" id="fim">Terminei o atendimento</button></div><div class="row"><button class="btn sec" id="pausar">Pausar a fila</button></div><p class="err" id="msg"></p>' +
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
-'<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + SERVICOS_FILA.map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
-'<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button></div>' +
+'<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + filaServicos().map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
+'<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button><a class="btn sec small" href="#/dona/config" aria-label="Configurações" title="Configurações" style="text-decoration:none;opacity:.8;font-size:20px;padding:6px 12px">⚙️</a></div>' +
 '<h2>Resumo do dia</h2><div id="resumo" class="small">Carregando...</div>' +
 '<h2>Começar do zero</h2><p class="small">Apaga todos os números e volta para a senha 001. As clientes com senha antiga veem "Fila reiniciada".</p>' +
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
@@ -464,7 +493,6 @@ document.getElementById('upd').textContent = conexao();
 tickEspera();
 registrarHoje();
 if (!autoPub && Feed.ok && !listaPublicada(Feed.eventos)) { autoPub = true; setTimeout(function(){ if (!listaPublicada(Feed.eventos)) publicarLista().catch(function(){}); }, 2500); }
-if (!autoPub20 && Feed.ok && listaPublicada(Feed.eventos)) { var fl = ''; try { fl = localStorage.getItem('leidfila-pub20'); } catch (e) {} if (fl !== '1') { autoPub20 = true; setTimeout(function(){ publicarLista().then(function(ok){ if (ok) { try { localStorage.setItem('leidfila-pub20', '1'); } catch (e) {} } }).catch(function(){}); }, 3000); } }
 var pb = document.getElementById('pausar'); pb.textContent = d.pausada ? 'Voltar a atender (tirar da pausa)' : 'Pausar a fila'; pb.className = d.pausada ? 'btn' : 'btn sec';
 var r = resumo(Feed.eventos), nomes = Object.keys(r.por);
 document.getElementById('resumo').innerHTML = (d.pausada ? '<p class="ok">Fila em pausa agora.</p>' : '') + '<p><b style="color:var(--g1)">' + r.tot.p + '</b> senhas pegas · <b style="color:var(--g1)">' + r.tot.a + '</b> atendidas · <b style="color:var(--g1)">' + r.tot.x + '</b> saíram ou canceladas · <b style="color:var(--g1)">' + r.tot.e + '</b> esperando</p>' + (nomes.length ? nomes.map(function(k){ var o = r.por[k]; return '<div class="item"><div>' + esc(k) + '</div><div>' + o.a + ' atendidas de ' + o.p + '</div></div>'; }).join('') : '') + (r.media ? '<p>Tempo médio entre atendimentos: ' + Math.max(1, Math.round(r.media / 60)) + ' min</p>' : '');
@@ -521,15 +549,20 @@ Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
 var CK = 'leidfila-caixa';
 function dbLer(){
-try { var d = JSON.parse(localStorage.getItem(CK) || 'null'); if (d && d.dias && d.precos) { [['Design + buço', 45], ['Design com henna + buço', 55]].forEach(function(c){ if (!d.precos.some(function(p){ return p.n.toLowerCase() === c[0].toLowerCase(); })) d.precos.push({n: c[0], v: c[1], z: 0}); }); d.precos.forEach(function(p){ if (p.n.toLowerCase() === 'spa das sobrancelhas' && p.v === 65) p.v = 60; }); return d; } } catch (e) {}
+try { var d = JSON.parse(localStorage.getItem(CK) || 'null'); if (d && d.dias && d.precos) { if (!d.precos.some(function(p){ return p.f !== undefined; })) d.precos.forEach(function(p){ p.f = SERVICOS_FILA.some(function(s){ return s.toLowerCase() === p.n.toLowerCase(); }) ? 1 : 0; }); [['Design + buço', 45], ['Design com henna + buço', 55]].forEach(function(c){ if (!d.precos.some(function(p){ return p.n.toLowerCase() === c[0].toLowerCase(); })) d.precos.push({n: c[0], v: c[1], z: 0, f: 1}); }); d.precos.forEach(function(p){ if (p.n.toLowerCase() === 'spa das sobrancelhas' && p.v === 65) p.v = 60; }); return d; } } catch (e) {}
 var nomes = SERVICOS_FILA.concat(SERVICOS_AGENDA.replace(/\x28[^)]*\x29/g, '').replace(/ e /g, ', ').split(',').map(function(x){ return x.trim(); }).filter(Boolean)).map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1); });
 var vistos = {}, lista = [];
-PRECOS_PADRAO.forEach(function(p){ vistos[p[0].toLowerCase()] = 1; lista.push({n: p[0], v: p[1], z: p[2]}); });
-nomes.forEach(function(n){ if (!vistos[n.toLowerCase()]) { vistos[n.toLowerCase()] = 1; lista.push({n: n, v: 0, z: 0}); } });
+PRECOS_PADRAO.forEach(function(p){ vistos[p[0].toLowerCase()] = 1; lista.push({n: p[0], v: p[1], z: p[2], f: SERVICOS_FILA.some(function(s){ return s.toLowerCase() === p[0].toLowerCase(); }) ? 1 : 0}); });
+nomes.forEach(function(n){ if (!vistos[n.toLowerCase()]) { vistos[n.toLowerCase()] = 1; lista.push({n: n, v: 0, z: 0, f: 0}); } });
 return {precos: lista, dias: {}};
 }
 async function publicarLista(){
-var db = dbLer(), l = db.precos.map(function(p){ return [p.n, p.v, p.z ? 1 : 0]; });
+for (var t = 0; t < 2; t++) { var r = await publicarUma(); if (r) return true; }
+return false;
+}
+async function publicarUma(){
+try { await Feed.ler(); } catch (e) {}
+var db = dbLer(), l = db.precos.map(function(p){ return [p.n, p.v, p.z ? 1 : 0, p.f ? 1 : 0]; });
 var ev = {k: 's', n: JSON.stringify(l), q: Feed.seq}; await assinar(ev); await enviar(ev);
 for (var i = 0; i < 12; i++) { if (Feed.seq > ev.q) return true; if (i === 5) { try { await Feed.ler(); } catch (e) {} } await new Promise(function(r){ setTimeout(r, 500); }); }
 return Feed.seq > ev.q;
@@ -867,6 +900,7 @@ if (h === '/dona/agenda') return telaAgenda();
 if (h === '/dona/resumo') return telaResumo();
 if (h === '/dona/historico') return telaHistorico();
 if (h === '/dona/caixa') return telaCaixa();
+if (h === '/dona/config') return telaConfig();
 if (h === '/gerar') return telaGerar();
 var minha = minhaSenha();
 if (h === '/' && minha) { location.replace('#/senha/' + pad(minha.n)); return; }
@@ -876,3 +910,5 @@ window.addEventListener('hashchange', render);
 document.getElementById('foot').innerHTML = 'Sem nome nem telefone: a fila usa só o número da senha.<br><a href="#/dona">Sou a Leidi</a>';
 render();
 </script>
+</body>
+</html>
