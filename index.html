@@ -84,7 +84,7 @@ var WHATSAPP = '5585985308284';
 var SERVICOS_FILA = ['Design personalizado', 'Design com henna', 'Design + buço', 'Design com henna + buço', 'Buço', 'Spa labial'];
 var SERVICOS_AGENDA = 'microblading (fio a fio), microlabial, brow lamination, epilação facial, spa das sobrancelhas e hidra gloss';
 // Serviços e valores mostrados às clientes quando a dona ainda não publicou a lista do dia: [nome, valor em R$, 1 = valor pelo WhatsApp].
-var PRECOS_PADRAO = [['Design com henna', 40, 0], ['Design personalizado', 30, 0], ['Microblading', 280, 0], ['Microlabial', 0, 1], ['Spa das sobrancelhas', 65, 0], ['Brow lamination', 75, 0], ['Lamination + henna', 90, 0], ['Hidra gloss', 80, 0], ['Spa labial', 40, 0], ['Epilação facial', 60, 0], ['Buço', 15, 0], ['Design + buço', 45, 0], ['Design com henna + buço', 55, 0]];
+var PRECOS_PADRAO = [['Design com henna', 40, 0], ['Design personalizado', 30, 0], ['Microblading', 280, 0], ['Microlabial', 0, 1], ['Spa das sobrancelhas', 60, 0], ['Brow lamination', 75, 0], ['Lamination + henna', 90, 0], ['Hidra gloss', 80, 0], ['Spa labial', 40, 0], ['Epilação facial', 60, 0], ['Buço', 15, 0], ['Design + buço', 45, 0], ['Design com henna + buço', 55, 0]];
 var NTFY = 'https://ntfy.sh';
 var POLL_MS = 15000;
 /* ===== FIM DA CONFIGURACAO ===== */
@@ -442,7 +442,7 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Começar do zero</h2><p class="small">Apaga todos os números e volta para a senha 001. As clientes com senha antiga veem "Fila reiniciada".</p>' +
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
 '<div class="note">A fila guarda só números e o serviço, sem nomes (a etiqueta fica só neste celular). Ela também zera sozinha a cada dia.</div>';
-var ocupado = false, confirmando = false, tmr = null, autoPub = false;
+var ocupado = false, confirmando = false, tmr = null, autoPub = false, autoPub20 = false;
 var TOL = 300;
 function tickEspera(){
 var el = document.getElementById('espera5'); if (!el) { clearInterval(tk); return; }
@@ -464,6 +464,7 @@ document.getElementById('upd').textContent = conexao();
 tickEspera();
 registrarHoje();
 if (!autoPub && Feed.ok && !listaPublicada(Feed.eventos)) { autoPub = true; setTimeout(function(){ if (!listaPublicada(Feed.eventos)) publicarLista().catch(function(){}); }, 2500); }
+if (!autoPub20 && Feed.ok && listaPublicada(Feed.eventos)) { var fl = ''; try { fl = localStorage.getItem('leidfila-pub20'); } catch (e) {} if (fl !== '1') { autoPub20 = true; setTimeout(function(){ publicarLista().then(function(ok){ if (ok) { try { localStorage.setItem('leidfila-pub20', '1'); } catch (e) {} } }).catch(function(){}); }, 3000); } }
 var pb = document.getElementById('pausar'); pb.textContent = d.pausada ? 'Voltar a atender (tirar da pausa)' : 'Pausar a fila'; pb.className = d.pausada ? 'btn' : 'btn sec';
 var r = resumo(Feed.eventos), nomes = Object.keys(r.por);
 document.getElementById('resumo').innerHTML = (d.pausada ? '<p class="ok">Fila em pausa agora.</p>' : '') + '<p><b style="color:var(--g1)">' + r.tot.p + '</b> senhas pegas · <b style="color:var(--g1)">' + r.tot.a + '</b> atendidas · <b style="color:var(--g1)">' + r.tot.x + '</b> saíram ou canceladas · <b style="color:var(--g1)">' + r.tot.e + '</b> esperando</p>' + (nomes.length ? nomes.map(function(k){ var o = r.por[k]; return '<div class="item"><div>' + esc(k) + '</div><div>' + o.a + ' atendidas de ' + o.p + '</div></div>'; }).join('') : '') + (r.media ? '<p>Tempo médio entre atendimentos: ' + Math.max(1, Math.round(r.media / 60)) + ' min</p>' : '');
@@ -520,7 +521,7 @@ Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
 var CK = 'leidfila-caixa';
 function dbLer(){
-try { var d = JSON.parse(localStorage.getItem(CK) || 'null'); if (d && d.dias && d.precos) { [['Design + buço', 45], ['Design com henna + buço', 55]].forEach(function(c){ if (!d.precos.some(function(p){ return p.n.toLowerCase() === c[0].toLowerCase(); })) d.precos.push({n: c[0], v: c[1], z: 0}); }); return d; } } catch (e) {}
+try { var d = JSON.parse(localStorage.getItem(CK) || 'null'); if (d && d.dias && d.precos) { [['Design + buço', 45], ['Design com henna + buço', 55]].forEach(function(c){ if (!d.precos.some(function(p){ return p.n.toLowerCase() === c[0].toLowerCase(); })) d.precos.push({n: c[0], v: c[1], z: 0}); }); d.precos.forEach(function(p){ if (p.n.toLowerCase() === 'spa das sobrancelhas' && p.v === 65) p.v = 60; }); return d; } } catch (e) {}
 var nomes = SERVICOS_FILA.concat(SERVICOS_AGENDA.replace(/\x28[^)]*\x29/g, '').replace(/ e /g, ', ').split(',').map(function(x){ return x.trim(); }).filter(Boolean)).map(function(n){ return n.charAt(0).toUpperCase() + n.slice(1); });
 var vistos = {}, lista = [];
 PRECOS_PADRAO.forEach(function(p){ vistos[p[0].toLowerCase()] = 1; lista.push({n: p[0], v: p[1], z: p[2]}); });
@@ -875,5 +876,3 @@ window.addEventListener('hashchange', render);
 document.getElementById('foot').innerHTML = 'Sem nome nem telefone: a fila usa só o número da senha.<br><a href="#/dona">Sou a Leidi</a>';
 render();
 </script>
-</body>
-</html>
