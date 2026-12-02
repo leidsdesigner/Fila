@@ -157,7 +157,7 @@ for (var i = 0; i < lista.length; i++) {
 var e = lista[i];
 if (e.k === 'c') { out.push(e); continue; }
 if (e.k === 'q') { if (typeof e.sec === 'string' && e.sec.length > 8 && e.sec.length < 80) { var hq = (await sha(e.sec)).slice(0, 32); out.push({k: 'q', h: hq, _t: e._t}); } continue; }
-if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's'].indexOf(e.k) < 0) continue;
+if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's', 'f'].indexOf(e.k) < 0) continue;
 if (e.k === 's' && (typeof e.n !== 'string' || e.n.length > 3000)) continue;
 if (e.q !== seq) continue;
 if (!(await verificar(e, top))) continue;
@@ -227,12 +227,13 @@ function derivar(eventos){
 var ini = 0;
 eventos.forEach(function(e, i){ if (e.k === 'r') ini = i + 1; });
 eventos = eventos.slice(ini);
-var vistos = {}, claims = [], removidos = {}, chamados = {}, atual = null, chamadas = [], cancel = {}, pausada = false, lista = null;
+var vistos = {}, claims = [], removidos = {}, chamados = {}, atual = null, chamadas = [], cancel = {}, pausada = false, lista = null, ord = {}, nf = 0, tChamada = 0;
 eventos.forEach(function(e){ if (e.k === 'c' && !vistos[e.id]) { vistos[e.id] = 1; claims.push(e); } });
 eventos.forEach(function(e){
 if (e.k === 'x') removidos[e.n] = 1;
 if (e.k === 'y') delete removidos[e.n];
-if (e.k === 'n') { chamados[e.n] = 1; atual = e.n; chamadas.push(e._t || 0); }
+if (e.k === 'n') { chamados[e.n] = 1; atual = e.n; chamadas.push(e._t || 0); tChamada = e._t || 0; }
+if (e.k === 'f') { if (atual === e.n) { delete chamados[e.n]; atual = null; ord[e.n] = 1000 + (++nf); } }
 if (e.k === 'd') atual = null;
 if (e.k === 'q') cancel[e.h] = 1;
 if (e.k === 's') lista = limparLista(e.n);
@@ -242,12 +243,12 @@ if (e.k === 'u') pausada = false;
 var tickets = claims.map(function(c, i){
 var n = i + 1;
 var st = removidos[n] ? 'removida' : (cancel[c.id] && atual !== n && !chamados[n]) ? 'cancelada' : atual === n ? 'atual' : chamados[n] ? 'atendida' : 'espera';
-return {n: n, id: c.id, s: c.s, st: st};
+return {n: n, id: c.id, s: c.s, st: st, o: ord[n] || n};
 });
 /* tempo medio entre chamadas (so intervalos de ate 60 min) */
 var soma = 0, qtd = 0;
 for (var i = 1; i < chamadas.length; i++) { var dt = chamadas[i] - chamadas[i - 1]; if (dt > 20 && dt < 3600) { soma += dt; qtd++; } }
-return {tickets: tickets, atual: atual, total: claims.length, media: qtd >= 2 ? soma / qtd : 0, pausada: pausada, lista: lista};
+return {tickets: tickets, atual: atual, total: claims.length, media: qtd >= 2 ? soma / qtd : 0, pausada: pausada, lista: lista, tChamada: tChamada};
 }
 function resumo(eventos){
 var segs = [[]]; eventos.forEach(function(e){ if (e.k === 'r') segs.push([]); else segs[segs.length - 1].push(e); });
@@ -356,7 +357,7 @@ btn.disabled = false; btn.textContent = 'Pegar minha senha'; pausa();
 }
 function telaStatus(n){
 Feed.limparOuvintes();
-$app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
+$app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="hidden" id="fimfila" style="position:fixed;left:16px;right:16px;top:14px;max-width:420px;margin:0 auto;z-index:50;background:#241a19;border:1px solid var(--g3);border-radius:18px;padding:14px 18px;box-shadow:0 8px 24px rgba(0,0,0,.55);text-align:center;font-size:17px"><b>Você ultrapassou os 5 minutos e foi para o final da fila.</b><div class="small" style="margin-top:6px">Toque para fechar</div></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
 '<div class="card"><div style="font-size:15px">Aviso quando for a sua vez</div><p class="small" id="avdesc"></p><div class="row" style="justify-content:center"><button class="btn sec" id="av"></button></div></div>' +
 '<div class="note"><b>Guarde seu número.</b> Esta página lembra a sua senha neste celular. Fica ao vivo: é só deixar aberta.</div>' +
 '<p class="small" id="upd"></p><div class="row hidden" id="canc" style="justify-content:center"><button class="btn sec small" id="cancelar">Não vou mais esperar (cancelar minha senha)</button></div><div class="row"><button class="btn sec small" id="outra">Pegar outra senha</button><a class="btn sec small" href="#/pegar" style="text-decoration:none">Qual é a minha senha?</a></div>' + '<div id="servs"></div>' + btnZap() + aviso();
@@ -373,7 +374,7 @@ else if (meu.st === 'atendida') { st.textContent = 'Já atendida'; sub.textConte
 else if (meu.st === 'cancelada') { st.textContent = 'Você saiu da fila'; sub.textContent = 'Sua senha foi cancelada. Quando quiser, pegue uma nova.'; precisaNova = true; }
 else if (meu.st === 'removida') { st.textContent = 'Senha cancelada'; sub.textContent = 'Essa senha saiu da fila. Fale com a Leidi se foi engano.'; }
 else {
-var antes = d.tickets.filter(function(t){ return t.n < n && t.st === 'espera'; }).length;
+var antes = d.tickets.filter(function(t){ return t.o < meu.o && t.st === 'espera'; }).length;
 st.textContent = antes === 0 ? 'Você é a próxima' : 'Faltam ' + antes + ' na sua frente';
 sub.textContent = d.atual ? 'Vez agora: senha ' + pad(d.atual) + '.' : 'Ainda não começou a chamar. Fique por perto.';
 if (antes === 0) Aviso.disparar('proxima-' + n, 'Você é a próxima!', 'Senha ' + pad(n) + ': fique por perto.');
@@ -382,6 +383,7 @@ atualizarServs(document.getElementById('servs'));
 verificarBloq(d); document.getElementById('outra').classList.remove('hidden'); document.getElementById('nova').classList.toggle('hidden', !(precisaNova || bloqueada()));
 document.getElementById('upd').textContent = conexao();
 document.getElementById('pausa').classList.toggle('hidden', !(d.pausada && meu && meu.st === 'espera'));
+var ff = document.getElementById('fimfila'); if (meu && meu.st === 'espera' && meu.o > 1000) { if (!ff.getAttribute('data-f')) { ff.classList.remove('hidden'); ff.onclick = function(){ ff.classList.add('hidden'); ff.setAttribute('data-f', '1'); }; } } else ff.classList.add('hidden');
 document.getElementById('canc').classList.toggle('hidden', !(meu && meu.st === 'espera' && m && m.n === n && m.seg));
 var av = document.getElementById('av'), desc = document.getElementById('avdesc');
 if (Aviso.ligado) { av.textContent = 'Aviso ligado (desligar)'; av.className = 'btn toggle-on'; desc.textContent = 'Vou tocar um som, vibrar e mostrar uma notificação quando você for chamada. Deixe esta página aberta e o celular com som ligado.'; }
@@ -427,7 +429,7 @@ function telaDona(){
 if (!ehDona()) return telaPin();
 Feed.limparOuvintes();
 $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">Carregando...</p>' +
-'<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div>' +
+'<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div><div id="espera5" class="small"></div><div class="row hidden" id="rnv"><button class="btn sec" id="nv">Não veio: mandar para o fim da fila</button></div>' +
 '<div class="row"><button class="btn" id="prox">Chamar próxima</button><button class="btn sec" id="fim">Terminei o atendimento</button></div><div class="row"><button class="btn sec" id="pausar">Pausar a fila</button></div><p class="err" id="msg"></p>' +
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
 '<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + SERVICOS_FILA.map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
@@ -437,14 +439,25 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
 '<div class="note">A fila guarda só números e o serviço, sem nomes (a etiqueta fica só neste celular). Ela também zera sozinha a cada dia.</div>';
 var ocupado = false, confirmando = false, tmr = null, autoPub = false;
+var TOL = 300;
+function tickEspera(){
+var el = document.getElementById('espera5'); if (!el) { clearInterval(tk); return; }
+var d = derivar(Feed.eventos), r = document.getElementById('rnv');
+if (d.atual === null || !d.tChamada) { el.textContent = ''; r.classList.add('hidden'); return; }
+var falta = Math.round(TOL - (Date.now() / 1000 - d.tChamada));
+if (falta > 0) { el.textContent = 'Tempo de espera: ' + Math.floor(falta / 60) + ':' + ('0' + (falta % 60)).slice(-2) + ' (5 minutos de tolerância)'; r.classList.add('hidden'); }
+else { el.innerHTML = '<b style="color:var(--g1)">Passaram os 5 minutos.</b> Se ela não chegou, mande para o fim da fila.'; r.classList.remove('hidden'); }
+}
+var tk = setInterval(tickEspera, 1000);
 function desenhar(){
 var d = derivar(Feed.eventos);
-var esp = d.tickets.filter(function(t){ return t.st === 'espera'; });
+var esp = d.tickets.filter(function(t){ return t.st === 'espera'; }).sort(function(a, b){ return a.o - b.o; });
 var at = d.tickets.filter(function(t){ return t.st === 'atual'; })[0];
 document.getElementById('cont').textContent = esp.length + ' esperando';
 document.getElementById('agora').innerHTML = at ? '<b style="color:var(--g1);font-size:20px">Senha ' + pad(at.n) + '</b> · ' + esc(at.s) + etqDe(at.id) : 'Ninguém sendo atendida agora.';
 document.getElementById('lista').innerHTML = esp.length ? esp.map(function(t, i){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + etqDe(t.id) + ' · ' + (i === 0 ? 'é a próxima' : i + ' na frente') + '</span></div><button class="btn sec small" data-x="' + t.n + '">Tirar da fila</button></div>'; }).join('') : '<p class="small">Fila vazia. ' + pl(d.total, 'senha', 'senhas') + ' hoje.</p>';
 document.getElementById('upd').textContent = conexao();
+tickEspera();
 registrarHoje();
 if (!autoPub && Feed.ok && !listaPublicada(Feed.eventos)) { autoPub = true; setTimeout(function(){ if (!listaPublicada(Feed.eventos)) publicarLista().catch(function(){}); }, 2500); }
 var pb = document.getElementById('pausar'); pb.textContent = d.pausada ? 'Voltar a atender (tirar da pausa)' : 'Pausar a fila'; pb.className = d.pausada ? 'btn' : 'btn sec';
@@ -465,7 +478,8 @@ if (!ok) msg.textContent = 'O comando não foi aceito. Atualize e tente de novo.
 } catch (e) { msg.textContent = 'Não consegui enviar. Confira a internet e tente de novo.'; }
 ocupado = false;
 }
-document.getElementById('prox').onclick = function(){ acao(function(d){ var p = d.tickets.filter(function(t){ return t.st === 'espera'; })[0]; return p ? {k: 'n', n: p.n} : null; }); };
+document.getElementById('prox').onclick = function(){ acao(function(d){ var p = d.tickets.filter(function(t){ return t.st === 'espera'; }).sort(function(a, b){ return a.o - b.o; })[0]; return p ? {k: 'n', n: p.n} : null; }); };
+document.getElementById('nv').onclick = function(){ acao(function(d){ return d.atual ? {k: 'f', n: d.atual} : null; }); };
 document.getElementById('fim').onclick = function(){ acao(function(){ return {k: 'd'}; }); };
 document.getElementById('lista').onclick = function(e){ var b = e.target.closest('[data-x]'); if (!b) return; var nx = parseInt(b.getAttribute('data-x'), 10); acao(function(){ return {k: 'x', n: nx}; }).then(function(){ var t = derivar(Feed.eventos).tickets.filter(function(z){ return z.n === nx; })[0]; if (t && t.st === 'removida') desfazer('Senha ' + pad(nx) + ' removida da fila.', function(){ acao(function(){ return {k: 'y', n: nx}; }); }); }); };
 document.getElementById('pausar').onclick = function(){ acao(function(d){ return {k: d.pausada ? 'u' : 'p'}; }); };
