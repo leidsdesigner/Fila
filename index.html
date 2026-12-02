@@ -152,15 +152,15 @@ try { var e = JSON.parse(m.message); if (e && e.k) { e._t = m.time || 0; this.br
 return false;
 },
 refazer: async function(){
-var s = this, v = ++s.ver, lista = s.bruto.slice(), out = [], seq = 0, top = s.topico;
+var s = this, v = ++s.ver, lista = s.bruto.slice(), out = [], seq = 0, top = s.topico, iniciado = false;
 for (var i = 0; i < lista.length; i++) {
 var e = lista[i];
 if (e.k === 'c') { out.push(e); continue; }
 if (e.k === 'q') { if (typeof e.sec === 'string' && e.sec.length > 8 && e.sec.length < 80) { var hq = (await sha(e.sec)).slice(0, 32); out.push({k: 'q', h: hq, _t: e._t}); } continue; }
 if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's', 'f', 'h'].indexOf(e.k) < 0) continue;
 if (e.k === 's' && (typeof e.n !== 'string' || e.n.length > 3000)) continue;
-if (e.q !== seq) continue;
-if (!(await verificar(e, top))) continue;
+if (!iniciado) { if (typeof e.q !== 'number' || e.q < 0 || e.q > 100000) continue; if (!(await verificar(e, top))) continue; seq = e.q; iniciado = true; }
+else { if (e.q !== seq) continue; if (!(await verificar(e, top))) continue; }
 seq++; out.push(e);
 }
 if (v !== s.ver) return s.eventos;
@@ -448,6 +448,8 @@ document.getElementById('csave').onclick = async function(){
 ler(); var m = document.getElementById('cmsg'), b = this;
 var limpa = lista.filter(function(p){ return p.n; });
 if (!limpa.length) { m.className = 'err'; m.textContent = 'Deixe pelo menos um serviço.'; return; }
+var vis = {}, dup = ''; limpa.forEach(function(p){ var k = p.n.toLowerCase(); if (vis[k]) dup = p.n; vis[k] = 1; });
+if (dup) { m.className = 'err'; m.textContent = 'Tem dois serviços com o nome "' + dup + '". Mude ou remova um deles.'; return; }
 b.disabled = true; m.className = 'small'; m.textContent = 'Salvando...';
 var d2 = dbLer(); d2.precos = limpa; dbSalvar(d2);
 var ok = false; try { ok = await publicarLista(); } catch (e) {}
