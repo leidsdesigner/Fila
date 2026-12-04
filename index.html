@@ -23,14 +23,16 @@ p{margin:8px 0}
 .note b{color:var(--g1);font-weight:500}
 a{color:var(--g1)}
 .chips{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}
-.chip{border:1px solid var(--g3);background:transparent;color:var(--txt);padding:11px 14px;border-radius:10px;font:inherit;font-size:15px;cursor:pointer;min-height:44px}
+.chip{-webkit-tap-highlight-color:transparent;touch-action:manipulation;border:1px solid var(--g3);background:transparent;color:var(--txt);padding:11px 14px;border-radius:10px;font:inherit;font-size:15px;cursor:pointer;min-height:44px}
 .chip.on{background:linear-gradient(100deg,var(--g3),var(--g2));color:#1a1210;border-color:transparent;font-weight:500}
 .btn{display:inline-block;border:0;border-radius:10px;padding:14px 20px;font:inherit;font-weight:500;font-size:16px;cursor:pointer;min-height:48px;background:linear-gradient(100deg,var(--g3),var(--g1));color:#1a1210}
 .btn:not(.sec){color:#1a1210}
 .btn.sec{background:transparent;border:1px solid var(--g3);color:var(--txt)}
 .btn.small{padding:9px 14px;min-height:40px;font-size:14px}
 .btn:disabled{opacity:.5}
-.btn.hero{display:block;width:100%;text-align:center;padding:20px 22px;font-size:21px;border-radius:14px;box-shadow:0 0 22px rgba(205,140,125,.45);text-decoration:none;animation:pulso 2.4s ease-in-out infinite}
+.btn.hero{display:block;width:100%;text-align:center;padding:20px 22px;font-size:21px;border-radius:14px;position:relative;box-shadow:0 0 16px rgba(205,140,125,.35);text-decoration:none}
+.btn.hero::after{content:'';position:absolute;left:0;top:0;right:0;bottom:0;border-radius:inherit;box-shadow:0 0 34px rgba(240,200,180,.7);opacity:0;pointer-events:none;will-change:opacity;animation:pulso2 2.4s ease-in-out infinite}
+@keyframes pulso2{0%,100%{opacity:0}50%{opacity:1}}
 @keyframes pulso{0%,100%{box-shadow:0 0 16px rgba(205,140,125,.35)}50%{box-shadow:0 0 34px rgba(240,200,180,.7)}}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
 input[type=text],input[type=password],input[type=tel]{width:100%;padding:13px;border-radius:10px;border:1px solid var(--g3);background:#0b0909;color:var(--g1);font:inherit;font-size:17px}
@@ -312,10 +314,10 @@ document.addEventListener('pointerdown', function(){ if (Aviso.ligado) { try { i
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) { document.title = Aviso.titulo; if (Aviso.ligado) Aviso.segurarTela(); } });
 function telaPegar(){
 Feed.limparOuvintes();
-var servico = filaServicos()[0], minha = minhaSenha();
+var sel = [], minha = minhaSenha();
 $app.innerHTML = '<h1>Pegue sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
 (minha ? '<div class="card"><div class="small">Você já tem uma senha hoje</div><div class="big">' + pad(minha.n) + '</div><div class="row" style="justify-content:center"><button class="btn" id="vermin">Ver minha vez</button></div></div>' : '') +
-'<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
+'<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2><p class="small">Pode marcar mais de um serviço.</p>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
 '<div class="row"><button class="btn hero" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
 '<p class="small">Aperte uma vez só. Depois de pegar, tire um print da tela com o seu número.</p>' +
 aviso() + '<div id="servs"></div>' + btnZap() +
@@ -323,9 +325,9 @@ aviso() + '<div id="servs"></div>' + btnZap() +
 '<label for="num">Ou digite o número da sua senha</label><input id="num" type="tel" inputmode="numeric" placeholder="Ex.: 004">' +
 '<div class="row"><button class="btn sec" id="ver">Ver minha vez</button></div>';
 var chips = document.getElementById('chips');
-function desenhar(){ var fl = filaServicos(); if (fl.indexOf(servico) < 0) servico = fl[0]; Array.prototype.forEach.call(document.querySelectorAll('.fsp'), function(el){ el.innerHTML = fl.map(esc).join(', '); }); chips.innerHTML = fl.map(function(s){ return '<button class="chip' + (s === servico ? ' on' : '') + '" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join(''); }
+function desenhar(){ var fl = filaServicos(); sel = sel.filter(function(x){ return fl.indexOf(x) >= 0; }); Array.prototype.forEach.call(document.querySelectorAll('.fsp'), function(el){ el.innerHTML = fl.map(esc).join(', '); }); chips.innerHTML = fl.map(function(s){ return '<button class="chip' + (sel.indexOf(s) >= 0 ? ' on' : '') + '" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join(''); }
 desenhar(); Feed.ouvir(desenhar);
-chips.addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b) { servico = b.getAttribute('data-s'); desenhar(); } });
+chips.addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (b) { var v = b.getAttribute('data-s'), ix = sel.indexOf(v); if (ix >= 0) sel.splice(ix, 1); else sel.push(v); b.classList.toggle('on', sel.indexOf(v) >= 0); if (!pegando) document.getElementById('erro').innerHTML = ''; } });
 if (minha) document.getElementById('vermin').onclick = function(){ location.hash = '#/senha/' + pad(minha.n); };
 document.getElementById('qual').onclick = function(){
 var m = minhaSenha(), r = document.getElementById('qualres');
@@ -334,29 +336,35 @@ else r.textContent = 'Não achei nenhuma senha guardada neste celular. Se você 
 };
 document.getElementById('ver').onclick = function(){ var n = parseInt(document.getElementById('num').value.replace(/\D/g, ''), 10); if (n > 0) location.hash = '#/senha/' + pad(n); };
 var btn = document.getElementById('pegar');
-function pausa(){ atualizarServs(document.getElementById('servs')); var dd = derivar(Feed.eventos); verificarBloq(dd); var p = dd.pausada, bl = bloqueada(); document.getElementById('pausa').classList.toggle('hidden', !p || bl); document.getElementById('bloq').classList.toggle('hidden', !bl); btn.disabled = p; btn.textContent = p ? 'Fila em pausa' : 'Pegar minha senha'; }
+function pausa(){ atualizarServs(document.getElementById('servs')); var dd = derivar(Feed.eventos); verificarBloq(dd); var p = dd.pausada, bl = bloqueada(); document.getElementById('pausa').classList.toggle('hidden', !p || bl); document.getElementById('bloq').classList.toggle('hidden', !bl); if (!pegando) { btn.disabled = p; btn.textContent = p ? 'Fila em pausa' : 'Pegar minha senha'; } }
 Feed.ouvir(pausa); Feed.iniciar(); pausa();
+var pegando = false;
 btn.onclick = async function(){
-verificarBloq(derivar(Feed.eventos)); if (derivar(Feed.eventos).pausada) return;
-if (bloqueada() && !confirm('Você já foi atendida hoje. Pegar outra senha mesmo assim?')) return;
+if (pegando || btn.disabled) return; pegando = true; btn.disabled = true; btn.textContent = 'Aguarde...'; document.getElementById('erro').innerHTML = '';
+var liberar = function(){ pegando = false; btn.disabled = false; btn.textContent = 'Pegar minha senha'; };
+await new Promise(function(r){ setTimeout(r, 30); });
+verificarBloq(derivar(Feed.eventos)); if (derivar(Feed.eventos).pausada) { liberar(); pausa(); return; }
+if (!sel.length) { var er0 = document.getElementById('erro'); er0.textContent = 'Escolha pelo menos um serviço.'; try { er0.scrollIntoView({block: 'center'}); } catch (x) {} liberar(); return; }
+if (bloqueada() && !confirm('Você já foi atendida hoje. Pegar outra senha mesmo assim?')) { liberar(); return; }
 limparBloq();
-btn.disabled = true; btn.textContent = 'Pegando...'; document.getElementById('erro').textContent = '';
-var seg = codigo(), id = (await sha(seg)).slice(0, 32);
+btn.textContent = 'Pegando sua senha...'; document.getElementById('erro').innerHTML = '<span class="small">Pode levar alguns segundos. Não feche a tela.</span>';
 try {
+var seg = codigo(), id = (await sha(seg)).slice(0, 32);
+var servico = filaServicos().filter(function(x){ return sel.indexOf(x) >= 0; }).join(' + ');
 await enviar({k: 'c', id: id, s: servico});
 var n = 0;
-for (var i = 0; i < 6 && !n; i++) {
+for (var i = 0; i < 10 && !n; i++) {
 var lista = Feed.eventos.slice(); var d = derivar(lista);
 var meu = d.tickets.filter(function(t){ return t.id === id; })[0];
 if (!meu) { try { d = derivar(await Feed.ler()); meu = d.tickets.filter(function(t){ return t.id === id; })[0]; } catch (e) {} }
-if (meu) n = meu.n; else await new Promise(function(r){ setTimeout(r, 700); });
+if (meu) n = meu.n; else await new Promise(function(r){ setTimeout(r, 450); });
 }
 if (!n) throw new Error('nao achei');
 guardarSenha(n, id, seg); limparBloq();
 location.hash = '#/senha/' + pad(n);
 } catch (e) {
-document.getElementById('erro').textContent = 'Não consegui pegar a senha. Confira a internet e tente de novo.';
-btn.disabled = false; btn.textContent = 'Pegar minha senha'; pausa();
+var er = document.getElementById('erro'); er.textContent = 'Não consegui pegar a senha. Confira a internet e tente de novo.'; try { er.scrollIntoView({block: 'center'}); } catch (x) {}
+liberar(); pausa();
 }
 };
 }
@@ -572,7 +580,8 @@ return Feed.seq > ev.q;
 function dbSalvar(d){ try { localStorage.setItem(CK, JSON.stringify(d)); } catch (e) { alert('Não consegui guardar neste celular (espaço ou modo privado).'); } }
 function brl(v){ return Number(v || 0).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}); }
 function numv(t){ var n = parseFloat(String(t).replace(/[^\d,.-]/g, '').replace(/\x2e(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; }
-function precoDe(db, serv){ var k = String(serv).toLowerCase(); for (var i = 0; i < db.precos.length; i++) if (db.precos[i].n.toLowerCase() === k) return db.precos[i].v; return 0; }
+function precoUm(db, serv){ var k = String(serv).toLowerCase(); for (var i = 0; i < db.precos.length; i++) if (db.precos[i].n.toLowerCase() === k) return db.precos[i].v; return null; }
+function precoDe(db, serv){ var u = precoUm(db, serv); if (u !== null) return u; var t = String(serv).split(' + '), tot = 0, i = 0; while (i < t.length) { var ok = false; for (var j = t.length; j > i; j--) { var p = precoUm(db, t.slice(i, j).join(' + ')); if (p !== null) { tot += p; i = j; ok = true; break; } } if (!ok) i++; } return tot; }
 function ymd(k){ return k.slice(6, 8) + '/' + k.slice(4, 6) + '/' + k.slice(0, 4); }
 function registrarHoje(){
 var db = dbLer(), k = dia(), dd = db.dias[k] = db.dias[k] || {itens: [], ign: []}, mudou = false;
