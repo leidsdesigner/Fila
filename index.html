@@ -73,6 +73,7 @@ footer a{color:var(--soft)}
 .bitem svg{width:23px;height:23px;stroke:var(--soft);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .bitem.on{color:var(--g1);background:linear-gradient(160deg,rgba(205,140,125,.18),rgba(160,96,90,.07))}
 .bitem.on svg{stroke:var(--g1)}
+.bitem{position:relative}.bdg{position:absolute;top:1px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:linear-gradient(160deg,#e3a79a,#b9706a);color:#1a1213;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-sizing:border-box;box-shadow:0 0 0 2px rgba(15,13,14,.96)}.bdg.hid{display:none}
 
 /* ===== v26 polimento da pagina da cliente ===== */
 :root{--rg:linear-gradient(105deg,#9a5c56 0%,#d89d8e 38%,#f3cdbd 52%,#c98577 78%,#a0605a 100%)}
@@ -146,10 +147,11 @@ var HORARIOS = [['Terça a sexta', '9h30 às 12h e 15h às 18h30'], ['Sábado', 
 var NTFY = 'https://ntfy.sh';
 var POLL_MS = 15000;
 /* ===== FIM DA CONFIGURACAO ===== */
+/* v28 (06/12/2026): painel da dona ganhou a aba Duvidas na barra de baixo (so para responder as perguntas das clientes), separada da Fila. */
 /* v27 (06/12/2026): Servicos e valores (carrossel + botao microblading/microlabial) agora so na aba Servicos; cada aba mostra so o seu conteudo. */
 /* v26 (06/12/2026): pagina da cliente polida (visual rose gold), barra fixa embaixo na pagina da cliente (Fila | Servicos | Horarios, Duvidas), caixinha de duvidas respondida na pagina (pergunta da cliente vai pro painel da dona, resposta aparece na pagina).  Painel e funcoes da fila intactos. */
 /* v25 (06/12/2026): barra de navegacao fixa embaixo (Fila | Agenda | Resumo), cara de app; Historico e Registros viraram secoes dentro do Resumo; atendimentos da fila entram sozinhos no caderno/resumo; botao de backup visivel no Resumo. */
-var VERSAO_APP = 'v27';
+var VERSAO_APP = 'v28';
 var $app = document.getElementById('app');
 var pad = function(n){ return String(n).padStart(3, '0'); };
 function dia(){ return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Fortaleza'}).format(new Date()).replace(/-/g, ''); }
@@ -540,7 +542,6 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
 '<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + filaServicos().map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
 '<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button><a class="btn sec small" href="#/dona/config" aria-label="Configurações" title="Configurações" style="text-decoration:none;opacity:.8;font-size:20px;padding:6px 12px">⚙️</a></div>' +
-'<h2>Dúvidas das clientes</h2><div id="duvpan"></div>' +
 '<h2>Resumo do dia</h2><div id="resumo" class="small">Carregando...</div>' +
 '<h2>Começar do zero</h2><p class="small">Apaga todos os números e volta para a senha 001. As clientes com senha antiga veem "Fila reiniciada".</p>' +
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
@@ -782,17 +783,22 @@ function abas(on){ return ''; }
 var ICO_DONA = {
 fila: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.8 19.2c.6-3.3 2.7-5 5.2-5s4.6 1.7 5.2 5"/><circle cx="16.8" cy="9.2" r="2.5"/><path d="M16 14.4c2.3.3 3.8 1.8 4.2 4.3"/></svg>',
 agenda: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.8h17M8 3v3.8M16 3v3.8"/></svg>',
-resumo: '<svg viewBox="0 0 24 24"><path d="M4 4v15.5c0 .3.2.5.5.5H20"/><path d="M8.5 16v-4.5M12.5 16V8M16.5 16v-2.5"/></svg>'
+resumo: '<svg viewBox="0 0 24 24"><path d="M4 4v15.5c0 .3.2.5.5.5H20"/><path d="M8.5 16v-4.5M12.5 16V8M16.5 16v-2.5"/></svg>',
+duvidas: '<svg viewBox="0 0 24 24"><path d="M4 5.5h16v10.5H10l-4.5 3.6V16H4z"/><path d="M9.5 9.6c.3-1.2 1.2-1.8 2.5-1.8 1.4 0 2.4.8 2.4 1.9 0 1.7-2.2 1.6-2.2 3.2M12.2 14.2v.1"/></svg>'
 };
+function duvNovas(){ try { var v = faqLer(), r = {}, g = {}; v.itens.forEach(function(x){ r[x[0]] = 1; }); v.ign.forEach(function(i){ g[i] = 1; }); return duvidasRecebidas(Feed.eventos).filter(function(e){ return !r[e.i] && !g[e.i]; }).length; } catch (e) { return 0; } }
+function duvBadge(){ var b = document.getElementById('bdgd'); if (!b) return; var n = duvNovas(); b.textContent = n > 9 ? '9+' : String(n); b.className = 'bdg' + (n ? '' : ' hid'); }
+setInterval(duvBadge, 2000);
 function navDona(on){
 var el = document.getElementById('bnav'); if (!el) return;
 if (!on) { el.style.display = 'none'; el.innerHTML = ''; return; }
 var t = function(id, nome, href){ return '<a class="bitem' + (on === id ? ' on' : '') + '" href="' + href + '">' + ICO_DONA[id] + '<span>' + nome + '</span></a>'; };
-el.innerHTML = t('fila', 'Fila', '#/dona') + t('agenda', 'Agenda', '#/dona/agenda') + t('resumo', 'Resumo', '#/dona/resumo');
+el.innerHTML = t('fila', 'Fila', '#/dona') + t('agenda', 'Agenda', '#/dona/agenda') + t('resumo', 'Resumo', '#/dona/resumo') + t('duvidas', 'Dúvidas', '#/dona/duvidas');
+var bd = document.createElement('i'); bd.id = 'bdgd'; bd.className = 'bdg hid'; var itens = el.querySelectorAll('.bitem'); itens[itens.length - 1].appendChild(bd); duvBadge();
 el.style.display = 'flex';
 }
 (function(){
-var ordem = ['#/dona', '#/dona/agenda', '#/dona/resumo'], W = document.querySelector('.wrap') || $app;
+var ordem = ['#/dona', '#/dona/agenda', '#/dona/resumo', '#/dona/duvidas'], W = document.querySelector('.wrap') || $app;
 var rm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null, busy = false, st = null, entrada = 0, ultimo = ordem.indexOf(location.hash);
 function idx(){ return ordem.indexOf(location.hash); }
 function anima(){ return !(rm && rm.matches); }
@@ -1075,6 +1081,16 @@ else if (b.hasAttribute('data-ign')) { v.ign.push(b.getAttribute('data-ign')); f
 else if (b.hasAttribute('data-del')) { var d = b.getAttribute('data-del'); v.itens = v.itens.filter(function(x){ return x[0] !== d; }); fin('Apagado da página da cliente.'); }
 };
 }
+function telaDonaDuvidas(){
+if (!ehDona()) return telaPin();
+Feed.limparOuvintes();
+$app.innerHTML = '<h1>Dúvidas das clientes</h1><p class="lead">Responda aqui. A resposta aparece na página das clientes.</p><div id="duvpan"><p class="small">Carregando...</p></div>' +
+'<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button></div><p class="small" id="upd"></p>';
+duvPainelLigar();
+document.getElementById('atu').onclick = function(){ Feed.ler().catch(function(){}); };
+function d(){ duvPainel(); duvBadge(); var u = document.getElementById('upd'); if (u) u.textContent = conexao(); }
+Feed.ouvir(d); Feed.iniciar(); d();
+}
 function telaDuvidas(){
 Feed.limparOuvintes();
 $app.innerHTML = '<h1>Caixinha de dúvidas</h1><p class="lead">Escreva sua pergunta aqui. A Leidi responde nesta mesma página.</p>' +
@@ -1115,7 +1131,7 @@ HORARIOS.map(function(x){ return '<div class="dia' + (/fechado|sem atend/i.test(
 }
 function render(){
 var h = location.hash.replace(/^#/, '') || '/';
-var NAVD = {'/dona': 'fila', '/dona/agenda': 'agenda', '/dona/resumo': 'resumo', '/dona/historico': 'resumo', '/dona/caixa': 'resumo', '/dona/config': 'fila'};
+var NAVD = {'/dona': 'fila', '/dona/agenda': 'agenda', '/dona/resumo': 'resumo', '/dona/historico': 'resumo', '/dona/caixa': 'resumo', '/dona/config': 'fila', '/dona/duvidas': 'duvidas'};
 navDona(NAVD[h] && ehDona() ? NAVD[h] : null);
 var emCli = !(/^\/(dona|gerar)/.test(h));
 if (emCli) navCliente(h === '/dias' ? 'dias' : h === '/duvidas' ? 'duvidas' : h === '/servicos' ? 'servicos' : 'fila');
@@ -1125,6 +1141,7 @@ if (h === '/duvidas') { window.scrollTo(0, 0); return telaDuvidas(); }
 var m = h.match(/^\/senha\/(\d+)/);
 if (m) return telaStatus(parseInt(m[1], 10));
 if (h === '/dona') return telaDona();
+if (h === '/dona/duvidas') return telaDonaDuvidas();
 if (h === '/dona/agenda') return telaAgenda();
 if (h === '/dona/resumo') return telaResumo();
 if (h === '/dona/historico') return telaHistorico();
