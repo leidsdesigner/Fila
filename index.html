@@ -120,6 +120,7 @@ textarea:focus{outline:none;border-color:var(--g1);box-shadow:0 0 0 3px rgba(205
 .brand{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:inherit;line-height:0;margin-top:2px}
 .brand img{display:block;margin:0 auto;width:110px;height:auto}
 .star{margin:8px 0 18px}
+.svpage h2{display:none}
 </style>
 </head>
 <body>
@@ -145,9 +146,10 @@ var HORARIOS = [['Terça a sexta', '9h30 às 12h e 15h às 18h30'], ['Sábado', 
 var NTFY = 'https://ntfy.sh';
 var POLL_MS = 15000;
 /* ===== FIM DA CONFIGURACAO ===== */
+/* v27 (06/12/2026): Servicos e valores (carrossel + botao microblading/microlabial) agora so na aba Servicos; cada aba mostra so o seu conteudo. */
 /* v26 (06/12/2026): pagina da cliente polida (visual rose gold), barra fixa embaixo na pagina da cliente (Fila | Servicos | Horarios, Duvidas), caixinha de duvidas respondida na pagina (pergunta da cliente vai pro painel da dona, resposta aparece na pagina).  Painel e funcoes da fila intactos. */
 /* v25 (06/12/2026): barra de navegacao fixa embaixo (Fila | Agenda | Resumo), cara de app; Historico e Registros viraram secoes dentro do Resumo; atendimentos da fila entram sozinhos no caderno/resumo; botao de backup visivel no Resumo. */
-var VERSAO_APP = 'v26';
+var VERSAO_APP = 'v27';
 var $app = document.getElementById('app');
 var pad = function(n){ return String(n).padStart(3, '0'); };
 function dia(){ return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Fortaleza'}).format(new Date()).replace(/-/g, ''); }
@@ -380,7 +382,7 @@ $app.innerHTML = '<h1>Pegue sua senha</h1><div class="note hidden" id="pausa"><b
 '<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2><p class="small">Pode marcar mais de um serviço.</p>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
 '<div class="row"><button class="btn hero" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
 '<p class="small">Aperte uma vez só. Depois de pegar, tire um print da tela com o seu número.</p>' +
-aviso() + '<div id="servs"></div>' + btnZap() +
+aviso() +
 '<h2>Qual é a minha senha?</h2><div class="row"><button class="btn sec" id="qual">Qual é a minha senha?</button></div><p class="ok" id="qualres"></p>' +
 '<label for="num">Ou digite o número da sua senha</label><input id="num" type="tel" inputmode="numeric" placeholder="Ex.: 004">' +
 '<div class="row"><button class="btn sec" id="ver">Ver minha vez</button></div>';
@@ -433,7 +435,7 @@ Feed.limparOuvintes();
 $app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="hidden" id="fimfila" style="position:fixed;left:16px;right:16px;top:14px;max-width:420px;margin:0 auto;z-index:50;background:#241a19;border:1px solid var(--g3);border-radius:18px;padding:14px 18px;box-shadow:0 8px 24px rgba(0,0,0,.55);text-align:center;font-size:17px"><b>Você ultrapassou os 5 minutos e foi para o final da fila.</b><div class="small" style="margin-top:6px">Toque para fechar</div></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
 '<div class="card"><div style="font-size:15px">Aviso quando for a sua vez</div><p class="small" id="avdesc"></p><div class="row" style="justify-content:center"><button class="btn sec" id="av"></button></div></div>' +
 '<div class="note"><b>Guarde seu número.</b> Esta página lembra a sua senha neste celular. Fica ao vivo: é só deixar aberta.</div>' +
-'<p class="small" id="upd"></p><div class="row hidden" id="canc" style="justify-content:center"><button class="btn sec small" id="cancelar">Não vou mais esperar (cancelar minha senha)</button></div><div class="row"><button class="btn sec small" id="outra">Pegar outra senha</button><a class="btn sec small" href="#/pegar" style="text-decoration:none">Qual é a minha senha?</a></div>' + '<div id="servs"></div>' + btnZap() + aviso();
+'<p class="small" id="upd"></p><div class="row hidden" id="canc" style="justify-content:center"><button class="btn sec small" id="cancelar">Não vou mais esperar (cancelar minha senha)</button></div><div class="row"><button class="btn sec small" id="outra">Pegar outra senha</button><a class="btn sec small" href="#/pegar" style="text-decoration:none">Qual é a minha senha?</a></div>' + aviso();
 var ultimoD = null;
 function desenhar(){
 var d = derivar(Feed.eventos); ultimoD = d;
@@ -1020,11 +1022,17 @@ function navCliente(on){
 var el = document.getElementById('bnav'); if (!el) return;
 var t = function(id, nome, href, extra){ return '<a class="bitem' + (on === id ? ' on' : '') + '" href="' + href + '"' + (extra || '') + '>' + ICO_CLI[id] + '<span>' + nome + '</span></a>'; };
 var minha = minhaSenha(), casa = minha ? '#/senha/' + pad(minha.n) : '#/';
-el.innerHTML = t('fila', 'Fila', casa) + t('servicos', 'Serviços', casa, ' data-serv="1"') + t('dias', 'Horários', '#/dias') + t('duvidas', 'Dúvidas', '#/duvidas');
+el.innerHTML = t('fila', 'Fila', casa) + t('servicos', 'Serviços', '#/servicos') + t('dias', 'Horários', '#/dias') + t('duvidas', 'Dúvidas', '#/duvidas');
 el.style.display = 'flex';
 }
-function rolarServicos(){ var e = document.getElementById('servs'); if (e) { var y = e.getBoundingClientRect().top + window.scrollY - 16; window.scrollTo(0, y); } }
-document.addEventListener('click', function(ev){ var a = ev.target.closest && ev.target.closest('a[data-serv]'); if (!a) return; var h = location.hash.replace(/^#/, '') || '/'; if (h === '/dias' || h === '/duvidas') { window._rolarServ = 1; return; } ev.preventDefault(); rolarServicos(); });
+function telaServicos(){
+Feed.limparOuvintes();
+$app.innerHTML = '<h1>Serviços e valores</h1><p class="lead">Veja os valores e arraste para o lado para conhecer cada serviço.</p><div id="servs" class="svpage"></div>' + btnZap() +
+'<div class="row" style="justify-content:center"><a class="btn sec" style="text-decoration:none" href="#/">Voltar para a fila</a></div>';
+var el = document.getElementById('servs');
+function d(){ atualizarServs(el); }
+d(); Feed.ouvir(d); Feed.iniciar();
+}
 
 /* ===== DUVIDAS (v26): pergunta da cliente -> painel da dona -> resposta na pagina ===== */
 function limparFaq(t){ try { var a = JSON.parse(t); if (!Array.isArray(a) || a.length > 40) return null; var out = []; a.forEach(function(x){ if (Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && typeof x[2] === 'string') out.push([x[0].slice(0, 16), x[1].slice(0, 200), x[2].slice(0, 500)]); }); return out; } catch (e) { return null; } }
@@ -1102,7 +1110,7 @@ var l = filaServicos();
 $app.innerHTML = '<h1>Dias de atendimento</h1><p class="lead">Horários da Leidi no studio.</p><div class="dias">' +
 HORARIOS.map(function(x){ return '<div class="dia' + (/fechado|sem atend/i.test(x[1]) ? ' off' : '') + '"><b>' + esc(x[0]) + '</b><span>' + esc(x[1]) + '</span></div>'; }).join('') + '</div>' +
 '<h2>Ordem de chegada</h2><p class="small">Sem hora marcada, pegue sua senha na tela da Fila.</p><div class="ordem">' + l.map(function(n){ return '<div class="ord"><i>&#10022;</i><span>' + esc(n) + '</span></div>'; }).join('') + '</div>' +
-'<h2>Com hora marcada</h2><p class="small">Os demais procedimentos são por agendamento: ' + esc(SERVICOS_AGENDA) + '.</p>' + btnZap() +
+'<h2>Com hora marcada</h2><p class="small">Os demais procedimentos são por agendamento: ' + esc(SERVICOS_AGENDA) + '. Veja valores e agende na aba Serviços.</p>' +
 '<div class="row" style="justify-content:center"><a class="btn sec" style="text-decoration:none" href="#/">Voltar para a fila</a></div>';
 }
 function render(){
@@ -1110,10 +1118,10 @@ var h = location.hash.replace(/^#/, '') || '/';
 var NAVD = {'/dona': 'fila', '/dona/agenda': 'agenda', '/dona/resumo': 'resumo', '/dona/historico': 'resumo', '/dona/caixa': 'resumo', '/dona/config': 'fila'};
 navDona(NAVD[h] && ehDona() ? NAVD[h] : null);
 var emCli = !(/^\/(dona|gerar)/.test(h));
-if (emCli) navCliente(h === '/dias' ? 'dias' : h === '/duvidas' ? 'duvidas' : 'fila');
+if (emCli) navCliente(h === '/dias' ? 'dias' : h === '/duvidas' ? 'duvidas' : h === '/servicos' ? 'servicos' : 'fila');
+if (h === '/servicos') { window.scrollTo(0, 0); return telaServicos(); }
 if (h === '/dias') { window.scrollTo(0, 0); return telaDias(); }
 if (h === '/duvidas') { window.scrollTo(0, 0); return telaDuvidas(); }
-if (window._rolarServ) { window._rolarServ = 0; setTimeout(rolarServicos, 350); }
 var m = h.match(/^\/senha\/(\d+)/);
 if (m) return telaStatus(parseInt(m[1], 10));
 if (h === '/dona') return telaDona();
