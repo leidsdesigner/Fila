@@ -151,7 +151,9 @@ var POLL_MS = 15000;
 /* v27 (06/12/2026): Servicos e valores (carrossel + botao microblading/microlabial) agora so na aba Servicos; cada aba mostra so o seu conteudo. */
 /* v26 (06/12/2026): pagina da cliente polida (visual rose gold), barra fixa embaixo na pagina da cliente (Fila | Servicos | Horarios, Duvidas), caixinha de duvidas respondida na pagina (pergunta da cliente vai pro painel da dona, resposta aparece na pagina).  Painel e funcoes da fila intactos. */
 /* v25 (06/12/2026): barra de navegacao fixa embaixo (Fila | Agenda | Resumo), cara de app; Historico e Registros viraram secoes dentro do Resumo; atendimentos da fila entram sozinhos no caderno/resumo; botao de backup visivel no Resumo. */
-var VERSAO_APP = 'v28';
+/* v29b: botoes da dona aparecem na hora (resposta local antes de confirmar pelo servidor). */
+/* v29 (08/12/2026): a dona pode PULAR a vez de uma cliente sem tirar da fila (ela fica como 'Pulada' e volta quando a dona quiser). */
+var VERSAO_APP = 'v29';
 var $app = document.getElementById('app');
 var pad = function(n){ return String(n).padStart(3, '0'); };
 function dia(){ return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Fortaleza'}).format(new Date()).replace(/-/g, ''); }
@@ -222,7 +224,7 @@ var e = lista[i];
 if (e.k === 'c') { out.push(e); continue; }
 if (e.k === 'a') { if (typeof e.i === 'string' && /^[a-z0-9]{6,16}$/.test(e.i) && typeof e.t === 'string' && e.t.trim().length > 0 && e.t.length < 400) out.push({k: 'a', i: e.i, t: e.t.trim().slice(0, 200), _t: e._t}); continue; }
 if (e.k === 'q') { if (typeof e.sec === 'string' && e.sec.length > 8 && e.sec.length < 80) { var hq = (await sha(e.sec)).slice(0, 32); out.push({k: 'q', h: hq, _t: e._t}); } continue; }
-if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's', 'f', 'h', 'w'].indexOf(e.k) < 0) continue;
+if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's', 'f', 'h', 'w', 'z', 'v'].indexOf(e.k) < 0) continue;
 if (e.k === 'w' && (typeof e.n !== 'string' || e.n.length > 3000)) continue;
 if (e.k === 's' && (typeof e.n !== 'string' || e.n.length > 3000)) continue;
 if (!iniciado) { if (typeof e.q !== 'number' || e.q < 0 || e.q > 100000) continue; if (!(await verificar(e, top))) continue; seq = e.q; iniciado = true; }
@@ -295,14 +297,16 @@ function derivar(eventos){
 var ini = 0;
 eventos.forEach(function(e, i){ if (e.k === 'r') ini = i + 1; });
 eventos = eventos.slice(ini);
-var vistos = {}, claims = [], removidos = {}, chamados = {}, atual = null, chamadas = [], cancel = {}, pausada = false, lista = null, ord = {}, nf = 0, tChamada = 0, conf = false, ultimoFim = null, TOLS = 300, AGORA = Date.now() / 1000;
+var vistos = {}, claims = [], removidos = {}, chamados = {}, pulada = {}, atual = null, chamadas = [], cancel = {}, pausada = false, lista = null, ord = {}, nf = 0, tChamada = 0, conf = false, ultimoFim = null, TOLS = 300, AGORA = Date.now() / 1000;
 function expira(n, q){ delete chamados[n]; ord[n] = 1000000 + q; ultimoFim = n; }
 eventos.forEach(function(e){ if (e.k === 'c' && !vistos[e.id]) { vistos[e.id] = 1; claims.push(e); } });
 eventos.forEach(function(e){
 if (e.k === 'x') removidos[e.n] = 1;
 if (e.k === 'y') delete removidos[e.n];
-if (e.k === 'n') { if (atual !== null && atual !== e.n && !conf && tChamada && (e._t || 0) - tChamada > TOLS) expira(atual, tChamada + TOLS); chamados[e.n] = 1; atual = e.n; chamadas.push(e._t || 0); tChamada = e._t || 0; conf = false; }
+if (e.k === 'n') { if (atual !== null && atual !== e.n && !conf && tChamada && (e._t || 0) - tChamada > TOLS) expira(atual, tChamada + TOLS); chamados[e.n] = 1; delete pulada[e.n]; atual = e.n; chamadas.push(e._t || 0); tChamada = e._t || 0; conf = false; }
 if (e.k === 'h' && atual === e.n) conf = true;
+if (e.k === 'z') { if (atual === e.n) { atual = null; conf = false; delete chamados[e.n]; } if (!chamados[e.n]) pulada[e.n] = 1; }
+if (e.k === 'v') delete pulada[e.n];
 if (e.k === 'f') { if (atual === e.n) { expira(e.n, (e._t || 0) + (++nf)); atual = null; } }
 if (e.k === 'd') { if (atual !== null && !conf && tChamada && (e._t || 0) - tChamada > TOLS) expira(atual, tChamada + TOLS); atual = null; }
 if (e.k === 'q') cancel[e.h] = 1;
@@ -313,7 +317,7 @@ if (e.k === 'u') pausada = false;
 if (atual !== null && !conf && tChamada && AGORA - tChamada > TOLS) { expira(atual, tChamada + TOLS); atual = null; }
 var tickets = claims.map(function(c, i){
 var n = i + 1;
-var st = removidos[n] ? 'removida' : (cancel[c.id] && atual !== n && !chamados[n]) ? 'cancelada' : atual === n ? 'atual' : chamados[n] ? 'atendida' : 'espera';
+var st = removidos[n] ? 'removida' : (cancel[c.id] && atual !== n && !chamados[n]) ? 'cancelada' : atual === n ? 'atual' : chamados[n] ? 'atendida' : pulada[n] ? 'pulada' : 'espera';
 return {n: n, id: c.id, s: c.s, st: st, o: ord[n] || n};
 });
 /* tempo medio entre chamadas (so intervalos de ate 60 min) */
@@ -449,6 +453,7 @@ else if (!meu) { st.textContent = 'Senha não encontrada'; sub.textContent = 'Es
 else if (meu.st === 'atual') { st.textContent = 'É a sua vez!'; sub.textContent = 'Pode vir. Você está sendo chamada agora.'; Aviso.disparar('vez-' + n, 'É a sua vez!', 'Senha ' + pad(n) + ': pode vir.'); }
 else if (meu.st === 'atendida') { st.textContent = 'Já atendida'; sub.textContent = 'Sua senha já foi chamada hoje. Na próxima visita, leia o QR do studio de novo.'; }
 else if (meu.st === 'cancelada') { st.textContent = 'Você saiu da fila'; sub.textContent = 'Sua senha foi cancelada. Quando quiser, pegue uma nova.'; precisaNova = true; }
+else if (meu.st === 'pulada') { st.textContent = 'Sua vez foi adiada'; sub.textContent = 'Você continua na fila. A Leidi vai te chamar assim que puder. Fique por perto.'; }
 else if (meu.st === 'removida') { st.textContent = 'Senha cancelada'; sub.textContent = 'Essa senha saiu da fila. Fale com a Leidi se foi engano.'; }
 else {
 var antes = d.tickets.filter(function(t){ return t.o < meu.o && t.st === 'espera'; }).length;
@@ -563,7 +568,10 @@ var esp = d.tickets.filter(function(t){ return t.st === 'espera'; }).sort(functi
 var at = d.tickets.filter(function(t){ return t.st === 'atual'; })[0];
 document.getElementById('cont').textContent = esp.length + ' esperando';
 document.getElementById('agora').innerHTML = at ? '<b style="color:var(--g1);font-size:20px">Senha ' + pad(at.n) + '</b> · ' + esc(at.s) + etqDe(at.id) : 'Ninguém sendo atendida agora.';
-document.getElementById('lista').innerHTML = esp.length ? esp.map(function(t, i){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + etqDe(t.id) + ' · ' + (i === 0 ? 'é a próxima' : i + ' na frente') + '</span></div><button class="btn sec small" data-x="' + t.n + '">Tirar da fila</button></div>'; }).join('') : '<p class="small">Fila vazia. ' + pl(d.total, 'senha', 'senhas') + ' hoje.</p>';
+document.getElementById('lista').innerHTML = esp.length ? esp.map(function(t, i){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + etqDe(t.id) + ' · ' + (i === 0 ? 'é a próxima' : i + ' na frente') + '</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sec small" data-z="' + t.n + '">Pular</button><button class="btn sec small" data-x="' + t.n + '">Tirar da fila</button></div></div>'; }).join('') : '<p class="small">Fila vazia. ' + pl(d.total, 'senha', 'senhas') + ' hoje.</p>';
+var pul = d.tickets.filter(function(t){ return t.st === 'pulada'; });
+if (pul.length) document.getElementById('lista').innerHTML += '<h2 style="margin-top:18px">Puladas (continuam na fila)</h2>' + pul.map(function(t){ return '<div class="item"><div><b>Senha ' + pad(t.n) + '</b><br><span class="small">' + esc(t.s) + etqDe(t.id) + ' · vez pulada</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small" data-c="' + t.n + '">Chamar agora</button><button class="btn sec small" data-v="' + t.n + '">Voltar à fila</button><button class="btn sec small" data-x="' + t.n + '">Tirar</button></div></div>'; }).join('');
+if (at) document.getElementById('agora').innerHTML += '<div style="margin-top:8px"><button class="btn sec small" data-za="' + at.n + '">Pular (continua na fila)</button></div>';
 document.getElementById('upd').textContent = conexao();
 duvPainel();
 tickEspera();
@@ -581,6 +589,7 @@ if (!ev) msg.textContent = 'Ninguém na fila agora.';
 else {
 ev.q = Feed.seq; await assinar(ev); await enviar(ev);
 var q = ev.q, ok = false;
+try { var loc = {}; for (var kk in ev) loc[kk] = ev[kk]; loc._t = Math.floor(Date.now() / 1000); Feed.bruto.push(loc); await Feed.refazer(); } catch (x) {}
 for (var i = 0; i < 16 && !ok; i++) { if (i === 6 || i === 12) { try { await Feed.ler(); } catch (e) {} } ok = Feed.seq > q; if (!ok) await new Promise(function(r){ setTimeout(r, 500); }); }
 if (!ok) msg.textContent = 'O comando não foi aceito. Atualize e tente de novo.'; else msg.textContent = '';
 }
@@ -590,7 +599,13 @@ ocupado = false;
 document.getElementById('prox').onclick = function(){ acao(function(d){ var p = d.tickets.filter(function(t){ return t.st === 'espera'; }).sort(function(a, b){ return a.o - b.o; })[0]; return p ? {k: 'n', n: p.n} : null; }); };
 document.getElementById('nv').onclick = function(){ acao(function(d){ return d.atual ? {k: 'h', n: d.atual} : null; }); };
 document.getElementById('fim').onclick = function(){ acao(function(){ return {k: 'd'}; }); };
-document.getElementById('lista').onclick = function(e){ var b = e.target.closest('[data-x]'); if (!b) return; var nx = parseInt(b.getAttribute('data-x'), 10); acao(function(){ return {k: 'x', n: nx}; }).then(function(){ var t = derivar(Feed.eventos).tickets.filter(function(z){ return z.n === nx; })[0]; if (t && t.st === 'removida') desfazer('Senha ' + pad(nx) + ' removida da fila.', function(){ acao(function(){ return {k: 'y', n: nx}; }); }); }); };
+function pular(nz){ acao(function(){ return {k: 'z', n: nz}; }).then(function(){ var t = derivar(Feed.eventos).tickets.filter(function(z){ return z.n === nz; })[0]; if (t && t.st === 'pulada') desfazer('Senha ' + pad(nz) + ' pulada. Continua na fila.', function(){ acao(function(){ return {k: 'v', n: nz}; }); }); }); }
+document.getElementById('agora').onclick = function(e){ var b = e.target.closest('[data-za]'); if (b) pular(parseInt(b.getAttribute('data-za'), 10)); };
+document.getElementById('lista').onclick = function(e){
+var bz = e.target.closest('[data-z]'); if (bz) { pular(parseInt(bz.getAttribute('data-z'), 10)); return; }
+var bv = e.target.closest('[data-v]'); if (bv) { var nv = parseInt(bv.getAttribute('data-v'), 10); acao(function(){ return {k: 'v', n: nv}; }); return; }
+var bc = e.target.closest('[data-c]'); if (bc) { var nc = parseInt(bc.getAttribute('data-c'), 10); acao(function(){ return {k: 'n', n: nc}; }); return; }
+var b = e.target.closest('[data-x]'); if (!b) return; var nx = parseInt(b.getAttribute('data-x'), 10); acao(function(){ return {k: 'x', n: nx}; }).then(function(){ var t = derivar(Feed.eventos).tickets.filter(function(z){ return z.n === nx; })[0]; if (t && t.st === 'removida') desfazer('Senha ' + pad(nx) + ' removida da fila.', function(){ acao(function(){ return {k: 'y', n: nx}; }); }); }); };
 document.getElementById('pausar').onclick = function(){ acao(function(d){ return {k: d.pausada ? 'u' : 'p'}; }); };
 duvPainelLigar();
 document.getElementById('atu').onclick = function(){ Feed.ler().catch(function(){}); };
