@@ -153,7 +153,9 @@ var POLL_MS = 15000;
 /* v25 (06/12/2026): barra de navegacao fixa embaixo (Fila | Agenda | Resumo), cara de app; Historico e Registros viraram secoes dentro do Resumo; atendimentos da fila entram sozinhos no caderno/resumo; botao de backup visivel no Resumo. */
 /* v29b: botoes da dona aparecem na hora (resposta local antes de confirmar pelo servidor). */
 /* v29 (08/12/2026): a dona pode PULAR a vez de uma cliente sem tirar da fila (ela fica como 'Pulada' e volta quando a dona quiser). */
-var VERSAO_APP = 'v29';
+/* v30: confirma a emissao manual com a mesma referencia nas tentativas. */
+/* v31: aviso do dia publicado pela dona, fora da sequência da fila. */
+var VERSAO_APP = 'v31';
 var $app = document.getElementById('app');
 var pad = function(n){ return String(n).padStart(3, '0'); };
 function dia(){ return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Fortaleza'}).format(new Date()).replace(/-/g, ''); }
@@ -222,6 +224,10 @@ var s = this, v = ++s.ver, lista = s.bruto.slice(), out = [], seq = 0, top = s.t
 for (var i = 0; i < lista.length; i++) {
 var e = lista[i];
 if (e.k === 'c') { out.push(e); continue; }
+if (e.k === 'aviso-dia') {
+if (Number.isSafeInteger(e.q) && e.q > 0 && typeof e.n === 'string' && e.n.length <= 240 && await verificar(e, top)) out.push({k: e.k, q: e.q, n: e.n});
+continue;
+}
 if (e.k === 'a') { if (typeof e.i === 'string' && /^[a-z0-9]{6,16}$/.test(e.i) && typeof e.t === 'string' && e.t.trim().length > 0 && e.t.length < 400) out.push({k: 'a', i: e.i, t: e.t.trim().slice(0, 200), _t: e._t}); continue; }
 if (e.k === 'q') { if (typeof e.sec === 'string' && e.sec.length > 8 && e.sec.length < 80) { var hq = (await sha(e.sec)).slice(0, 32); out.push({k: 'q', h: hq, _t: e._t}); } continue; }
 if (['n', 'd', 'x', 'y', 'r', 'p', 'u', 's', 'f', 'h', 'w', 'z', 'v'].indexOf(e.k) < 0) continue;
@@ -380,10 +386,62 @@ try { if (this.suportaNotif && Notification.permission === 'granted') new Notifi
 if (localStorage.getItem('leidfila-aviso') === '1') { Aviso.ligado = true; }
 document.addEventListener('pointerdown', function(){ if (Aviso.ligado) { try { if (Aviso.ctx && Aviso.ctx.state === 'suspended') Aviso.ctx.resume(); if (!Aviso.ctx) Aviso.ativar(); } catch (e) {} Aviso.segurarTela(); } }, {passive: true});
 document.addEventListener('visibilitychange', function(){ if (!document.hidden) { document.title = Aviso.titulo; if (Aviso.ligado) Aviso.segurarTela(); } });
+function ultimoAvisoDia(eventos){
+var aviso = null;
+for (var i = 0; i < eventos.length; i++) { var e = eventos[i]; if (e.k === 'aviso-dia' && (!aviso || e.q >= aviso.q)) aviso = e; }
+return aviso;
+}
+function avisoDiaHtml(){
+return '<aside class="note hidden" id="aviso-dia-cliente" style="position:relative" aria-live="polite"><b>Aviso da Leidi</b><div id="aviso-dia-texto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px"></div></aside>';
+}
+function avisoDiaCliente(){
+var box = document.getElementById('aviso-dia-cliente'), texto = document.getElementById('aviso-dia-texto');
+if (!box || !texto) return;
+var aviso = ultimoAvisoDia(Feed.eventos), valor = aviso ? aviso.n : '';
+if (texto.textContent !== valor) texto.textContent = valor;
+box.classList.toggle('hidden', !valor);
+}
+function avisoDiaPainel(){
+var campo = document.getElementById('aviso-dia-campo'), publicar = document.getElementById('aviso-dia-publicar'), retirar = document.getElementById('aviso-dia-retirar'), estado = document.getElementById('aviso-dia-estado'), resposta = document.getElementById('aviso-dia-resposta');
+var publicando = false, iniciou = false, editou = false;
+campo.oninput = function(){ editou = true; };
+function atualizar(){
+var atual = ultimoAvisoDia(Feed.eventos), valor = atual ? atual.n : '';
+if (!iniciou && (atual || Feed.ok)) { iniciou = true; if (!editou) campo.value = valor; }
+estado.textContent = valor ? 'Visível agora: ' + valor : (Feed.ok ? 'Nenhum aviso visível agora.' : 'Conferindo se há aviso publicado…');
+retirar.disabled = publicando || !valor;
+publicar.disabled = publicando;
+}
+async function gravar(texto){
+if (publicando) return;
+publicando = true; atualizar(); resposta.textContent = 'Confirmando…';
+try {
+var atual = ultimoAvisoDia(Feed.eventos), q = Math.max(Date.now(), atual ? atual.q + 1 : 0);
+var ev = {k: 'aviso-dia', q: q, n: texto};
+await assinar(ev);
+await enviar(ev);
+for (var i = 0; i < 4; i++) {
+var visto = ultimoAvisoDia(Feed.eventos);
+if (!visto || visto.q < q || visto.n !== texto) { try { visto = ultimoAvisoDia(await Feed.ler()); } catch (e) {} }
+if (visto && visto.q >= q && visto.n === texto) { campo.value = texto; editou = false; resposta.textContent = texto ? 'Aviso confirmado na tela das clientes.' : 'Aviso retirado.'; return; }
+if (i < 3) await new Promise(function(r){ setTimeout(r, 500); });
+}
+resposta.textContent = 'Ainda não confirmei a mudança. Atualize o painel e confira o aviso visível.';
+} catch (e) { resposta.textContent = 'Não consegui confirmar o envio. Atualize o painel e confira o aviso visível.'; }
+finally { publicando = false; atualizar(); }
+}
+publicar.onclick = function(){
+var texto = campo.value.trim().slice(0, 240);
+if (!texto) { resposta.textContent = 'Escreva o aviso antes de publicar.'; return; }
+gravar(texto);
+};
+retirar.onclick = function(){ gravar(''); };
+Feed.ouvir(atualizar); atualizar();
+}
 function telaPegar(){
 Feed.limparOuvintes();
 var sel = [], minha = minhaSenha();
-$app.innerHTML = '<h1>Pegue sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
+$app.innerHTML = '<h1>Pegue sua senha</h1>' + avisoDiaHtml() + '<div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
 (minha ? '<div class="card"><div class="small">Você já tem uma senha hoje</div><div class="big">' + pad(minha.n) + '</div><div class="row" style="justify-content:center"><button class="btn" id="vermin">Ver minha vez</button></div></div>' : '') +
 '<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2><p class="small">Pode marcar mais de um serviço.</p>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
 '<div class="row"><button class="btn hero" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
@@ -405,7 +463,7 @@ else r.textContent = 'Não achei nenhuma senha guardada neste celular. Se você 
 document.getElementById('ver').onclick = function(){ var n = parseInt(document.getElementById('num').value.replace(/\D/g, ''), 10); if (n > 0) location.hash = '#/senha/' + pad(n); };
 var btn = document.getElementById('pegar');
 function pausa(){ atualizarServs(document.getElementById('servs')); var dd = derivar(Feed.eventos); verificarBloq(dd); var p = dd.pausada, bl = bloqueada(); document.getElementById('pausa').classList.toggle('hidden', !p || bl); document.getElementById('bloq').classList.toggle('hidden', !bl); if (!pegando) { btn.disabled = p; btn.textContent = p ? 'Fila em pausa' : 'Pegar minha senha'; } }
-Feed.ouvir(pausa); Feed.iniciar(); pausa();
+Feed.ouvir(pausa); Feed.ouvir(avisoDiaCliente); Feed.iniciar(); pausa(); avisoDiaCliente();
 var pegando = false;
 btn.onclick = async function(){
 if (pegando || btn.disabled) return; pegando = true; btn.disabled = true; btn.textContent = 'Aguarde...'; document.getElementById('erro').innerHTML = '';
@@ -438,7 +496,7 @@ liberar(); pausa();
 }
 function telaStatus(n){
 Feed.limparOuvintes();
-$app.innerHTML = '<h1>Sua senha</h1><div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="hidden" id="fimfila" style="position:fixed;left:16px;right:16px;top:14px;max-width:420px;margin:0 auto;z-index:50;background:#241a19;border:1px solid var(--g3);border-radius:18px;padding:14px 18px;box-shadow:0 8px 24px rgba(0,0,0,.55);text-align:center;font-size:17px"><b>Você ultrapassou os 5 minutos e foi para o final da fila.</b><div class="small" style="margin-top:6px">Toque para fechar</div></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
+$app.innerHTML = '<h1>Sua senha</h1>' + avisoDiaHtml() + '<div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="hidden" id="fimfila" style="position:fixed;left:16px;right:16px;top:14px;max-width:420px;margin:0 auto;z-index:50;background:#241a19;border:1px solid var(--g3);border-radius:18px;padding:14px 18px;box-shadow:0 8px 24px rgba(0,0,0,.55);text-align:center;font-size:17px"><b>Você ultrapassou os 5 minutos e foi para o final da fila.</b><div class="small" style="margin-top:6px">Toque para fechar</div></div><div class="big">' + pad(n) + '</div><div class="status" id="st">Carregando...</div><p class="lead" id="sub"></p><div class="row hidden" id="nova"><button class="btn hero" id="pegar2">Pegar minha senha</button></div>' +
 '<div class="card"><div style="font-size:15px">Aviso quando for a sua vez</div><p class="small" id="avdesc"></p><div class="row" style="justify-content:center"><button class="btn sec" id="av"></button></div></div>' +
 '<div class="note"><b>Guarde seu número.</b> Esta página lembra a sua senha neste celular. Fica ao vivo: é só deixar aberta.</div>' +
 '<p class="small" id="upd"></p><div class="row hidden" id="canc" style="justify-content:center"><button class="btn sec small" id="cancelar">Não vou mais esperar (cancelar minha senha)</button></div><div class="row"><button class="btn sec small" id="outra">Pegar outra senha</button><a class="btn sec small" href="#/pegar" style="text-decoration:none">Qual é a minha senha?</a></div>' + aviso();
@@ -482,7 +540,7 @@ b.disabled = false; desenhar();
 document.getElementById('av').onclick = async function(){ if (Aviso.ligado) Aviso.desativar(); else await Aviso.ativar(); desenhar(); };
 document.getElementById('outra').onclick = function(){ if (confirm('Pegar uma nova senha? A senha ' + pad(n) + ' continua na fila.')) { esquecerSenha(); limparBloq(); location.hash = '#/pegar'; } };
 document.getElementById('pegar2').onclick = function(){ if (bloqueada() && !confirm('Você já foi atendida hoje. Pegar outra senha mesmo assim?')) return; limparBloq(); var mm = minhaSenha(); if (mm && mm.n === n) esquecerSenha(); location.hash = '#/pegar'; };
-Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
+Feed.ouvir(desenhar); Feed.ouvir(avisoDiaCliente); Feed.iniciar(); desenhar(); avisoDiaCliente();
 var tkc = setInterval(function(){ if (!document.getElementById('st')) { clearInterval(tkc); return; } desenhar(); }, 5000);
 }
 function ehDona(){ try { return !!cfg() && !!localStorage.getItem('leidfila-chave'); } catch (e) { return false; } }
@@ -547,6 +605,7 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
 '<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + filaServicos().map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
 '<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button><a class="btn sec small" href="#/dona/config" aria-label="Configurações" title="Configurações" style="text-decoration:none;opacity:.8;font-size:20px;padding:6px 12px">⚙️</a></div>' +
+'<details class="note" id="aviso-dia-painel"><summary style="cursor:pointer;color:var(--g1)">Aviso para as clientes</summary><label for="aviso-dia-campo">Texto do aviso</label><textarea id="aviso-dia-campo" rows="3" maxlength="240" placeholder="Escreva um recado para hoje"></textarea><p class="small">Aparece na fila das clientes. Não inclua nomes nem telefones. É um aviso temporário da fila de hoje.</p><div class="row"><button class="btn small" id="aviso-dia-publicar">Publicar aviso</button><button class="btn sec small" id="aviso-dia-retirar" disabled>Retirar aviso</button></div><p class="small" id="aviso-dia-estado" style="overflow-wrap:anywhere"></p><p class="small" id="aviso-dia-resposta" role="status"></p></details>' +
 '<h2>Resumo do dia</h2><div id="resumo" class="small">Carregando...</div>' +
 '<h2>Começar do zero</h2><p class="small">Apaga todos os números e volta para a senha 001. As clientes com senha antiga veem "Fila reiniciada".</p>' +
 '<div class="row"><button class="btn sec" id="limpar">Limpar a fila e recomeçar</button></div>' +
@@ -616,27 +675,83 @@ if (!confirmando) { confirmando = true; lb.textContent = 'Confirmar: apagar tudo
 clearTimeout(tmr); confirmando = false; lb.textContent = 'Limpar a fila e recomeçar'; lb.className = 'btn sec';
 acao(function(){ return {k: 'r', t: Date.now()}; });
 };
-var EK = 'leidfila-etq';
-document.getElementById('mdar').onclick = async function(){
-var bt = this, res = document.getElementById('mres'), sv = document.getElementById('msrv').value, et = document.getElementById('metq').value.trim().slice(0, 30);
-if (bt.disabled || ocupado) return; bt.disabled = true; res.innerHTML = '<p class="small">Gerando...</p>';
+var EK = 'leidfila-etq', MDK = 'leidfila-manual-pendente';
+var manualPendente = null;
 try {
-var id = (await sha('manual|' + codigo() + '|' + Date.now())).slice(0, 32);
-await enviar({k: 'c', id: id, s: sv});
-var n = 0;
-for (var i = 0; i < 8 && !n; i++) {
-var meu = derivar(Feed.eventos).tickets.filter(function(t){ return t.id === id; })[0];
-if (!meu) { try { meu = derivar(await Feed.ler()).tickets.filter(function(t){ return t.id === id; })[0]; } catch (e) {} }
-if (meu) n = meu.n; else await new Promise(function(r){ setTimeout(r, 700); });
+var anterior = JSON.parse(localStorage.getItem(MDK) || 'null');
+if (anterior && anterior.dia === dia() && typeof anterior.id === 'string' && typeof anterior.servico === 'string') manualPendente = anterior;
+else if (anterior) localStorage.removeItem(MDK);
+} catch (e) {}
+var manualBotao = document.getElementById('mdar'), manualRes = document.getElementById('mres');
+function manualSalvar(p) {
+manualPendente = p;
+try { if (p) localStorage.setItem(MDK, JSON.stringify(p)); else localStorage.removeItem(MDK); } catch (e) {}
 }
-if (!n) throw new Error('nao achei');
-if (et) { try { var m = JSON.parse(localStorage.getItem(EK) || '{}'); if (m.d !== dia()) m = {d: dia(), e: {}}; m.e[id] = et; localStorage.setItem(EK, JSON.stringify(m)); } catch (e) {} }
-res.innerHTML = '<p class="ok" style="margin:14px 0 0">Senha entregue</p><div class="big">' + pad(n) + '</div><p class="small">' + esc(sv) + (et ? ' · ' + esc(et) : '') + '</p>';
+function manualCampos() {
+var pendente = !!manualPendente;
+document.getElementById('msrv').disabled = pendente;
+document.getElementById('metq').disabled = pendente;
+manualBotao.textContent = pendente ? 'Tentar a mesma senha' : 'Dar senha';
+}
+function manualAviso(texto) {
+manualRes.innerHTML = '<p class="err" role="status">' + esc(texto) + '</p>' + (manualPendente ? '<p class="small">Pedido pendente: ' + esc(manualPendente.servico) + (manualPendente.etiqueta ? ' · ' + esc(manualPendente.etiqueta) : '') + '. Ao tentar de novo, o app vai conferir este mesmo pedido antes de reenviar.</p>' : '');
+}
+function manualProcurar(p, eventos) {
+return derivar(eventos).tickets.filter(function(t){ return t.id === p.id; })[0];
+}
+function manualEntregar(p, ticket) {
+if (p.etiqueta) { try { var m = JSON.parse(localStorage.getItem(EK) || '{}'); if (m.d !== p.dia) m = {d: p.dia, e: {}}; m.e[p.id] = p.etiqueta; localStorage.setItem(EK, JSON.stringify(m)); } catch (e) {} }
+manualSalvar(null);
 document.getElementById('metq').value = '';
+manualRes.innerHTML = '<p class="ok" role="status" style="margin:14px 0 0">Senha entregue</p><div class="big">' + pad(ticket.n) + '</div><p class="small">' + esc(p.servico) + (p.etiqueta ? ' · ' + esc(p.etiqueta) : '') + '</p>';
 desenhar();
-} catch (e) { res.innerHTML = '<p class="err">Não consegui gerar a senha. Confira a internet e tente de novo. Se não aparecer na lista, não foi criada.</p>'; }
-bt.disabled = false;
+}
+manualCampos();
+if (manualPendente) manualAviso('Ainda há uma senha sem confirmação.');
+manualBotao.onclick = async function(){
+if (manualBotao.disabled || ocupado) return;
+manualBotao.disabled = true;
+var envioAceito = false, envioIniciado = false, ouvirSenha = null;
+manualRes.innerHTML = '<p class="small" role="status">Conferindo a senha...</p>';
+try {
+if (manualPendente && manualPendente.dia !== dia()) manualSalvar(null);
+var p = manualPendente;
+if (p) {
+var encontrada = null;
+try { encontrada = manualProcurar(p, await Feed.ler()); } catch (e) {}
+if (encontrada) { manualEntregar(p, encontrada); return; }
+} else {
+var sv = document.getElementById('msrv').value;
+if (!sv) { manualAviso('Escolha um serviço antes de dar a senha.'); return; }
+p = {dia: dia(), id: (await sha('manual|' + codigo() + '|' + Date.now())).slice(0, 32), servico: sv, etiqueta: document.getElementById('metq').value.trim().slice(0, 30)};
+manualSalvar(p);
+manualCampos();
+}
+if (p.dia !== dia()) { manualSalvar(null); manualAviso('Virou o dia. Confira o serviço e dê uma nova senha.'); return; }
+manualRes.innerHTML = '<p class="small" role="status">Gerando a senha...</p>';
+envioIniciado = true;
+await enviar({k: 'c', id: p.id, s: p.servico});
+envioAceito = true;
+var aoVivo = new Promise(function(confirmar){
+ouvirSenha = function(){ var t = manualProcurar(p, Feed.eventos); if (t) confirmar(t); };
+Feed.ouvir(ouvirSenha);
+});
+for (var i = 0; i < 8; i++) {
+var meu = manualProcurar(p, Feed.eventos);
+if (!meu) meu = await Promise.race([aoVivo, Feed.ler().then(function(eventos){ return manualProcurar(p, eventos); }).catch(function(){ return null; })]);
+if (!meu && i < 7) meu = await Promise.race([aoVivo, new Promise(function(r){ setTimeout(function(){ r(null); }, 700); })]);
+if (meu) { manualEntregar(p, meu); return; }
+}
+manualAviso('O pedido foi enviado, mas o número ainda não foi confirmado.');
+} catch (e) {
+manualAviso(envioAceito ? 'O pedido foi enviado, mas o número ainda não foi confirmado.' : envioIniciado ? 'Não consegui confirmar o envio do pedido.' : 'Não consegui preparar a senha. Abra o painel no Safari e tente de novo.');
+} finally {
+if (ouvirSenha) Feed.ouvintes = Feed.ouvintes.filter(function(f){ return f !== ouvirSenha; });
+manualCampos();
+manualBotao.disabled = false;
+}
 };
+avisoDiaPainel();
 Feed.ouvir(desenhar); Feed.iniciar(); desenhar();
 }
 var CK = 'leidfila-caixa';
