@@ -122,6 +122,23 @@ textarea:focus{outline:none;border-color:var(--g1);box-shadow:0 0 0 3px rgba(205
 .brand img{display:block;margin:0 auto;width:110px;height:auto}
 .star{margin:8px 0 18px}
 .svpage h2{display:none}
+
+/* Entrada da fila: menos rolagem no celular, mantendo o tamanho dos alvos de toque. */
+@media (max-width: 440px){
+  .wrap:has(.fila-entrada){padding:18px 16px 120px}
+  .frame:has(.fila-entrada){padding:16px 14px 24px}
+  .frame:has(.fila-entrada) .star{margin:6px 0 10px}
+  h1.fila-entrada{font-size:clamp(27px,8.25vw,36px);margin-bottom:8px}
+  .fila-entrada ~ h2:first-of-type{font-size:clamp(20px,5.85vw,25px);margin:14px 0 4px}
+  .fila-entrada ~ #chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+  .fila-entrada ~ #chips .chip{font-size:14px;line-height:1.25;padding:5px 8px;min-height:44px;overflow-wrap:anywhere}
+  .fila-entrada ~ .row #pegar{padding:14px;font-size:22px;min-height:54px}
+}
+
+/* Selecao de procedimentos no painel da dona. */
+#msrv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}
+#msrv .chip{padding:6px 8px;font-size:14px;line-height:1.25;min-height:44px;overflow-wrap:anywhere}
+#msrv .chip:disabled{opacity:.72;cursor:default}
 </style>
 <script>
 (function(){
@@ -184,7 +201,7 @@ var POLL_MS = 5000;
 /* v29 (08/12/2026): a dona pode PULAR a vez de uma cliente sem tirar da fila (ela fica como 'Pulada' e volta quando a dona quiser). */
 /* v30: confirma a emissao manual com a mesma referencia nas tentativas. */
 /* v31: aviso do dia publicado pela dona, fora da sequência da fila. */
-var VERSAO_APP = 'v32';
+var VERSAO_APP = 'v33';
 var $app = document.getElementById('app');
 var pad = function(n){ return String(n).padStart(3, '0'); };
 function dia(){ return new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Fortaleza'}).format(new Date()).replace(/-/g, ''); }
@@ -328,6 +345,10 @@ function marca(){ var i = pos(); dots.forEach(function(d, k){ d.className = k ==
 tr.addEventListener('scroll', marca, {passive: true}); marca();
 bs.forEach(function(b){ b.onclick = function(){ var d = parseInt(b.getAttribute('data-d'), 10), c = tr.children[0]; tr.scrollBy({left: d * (c.offsetWidth + 12), behavior: 'smooth'}); }; });
 }
+/* Separador de procedimentos manuais: nao confunde um combo (nome com +) com duas escolhas. */
+var SEP_MANUAL = '\n• ';
+function manualItens(s) { return String(s || '').split(SEP_MANUAL); }
+function manualNome(s) { return manualItens(s).join(' • '); }
 function derivar(eventos){
 var ini = 0;
 eventos.forEach(function(e, i){ if (e.k === 'r') ini = i + 1; });
@@ -353,7 +374,7 @@ if (atual !== null && !conf && tChamada && AGORA - tChamada > TOLS) { expira(atu
 var tickets = claims.map(function(c, i){
 var n = i + 1;
 var st = removidos[n] ? 'removida' : (cancel[c.id] && atual !== n && !chamados[n]) ? 'cancelada' : atual === n ? 'atual' : chamados[n] ? 'atendida' : pulada[n] ? 'pulada' : 'espera';
-return {n: n, id: c.id, s: c.s, st: st, o: ord[n] || n};
+return {n: n, id: c.id, s: manualNome(c.s), componentes: manualItens(c.s).length > 1 ? manualItens(c.s) : null, st: st, o: ord[n] || n};
 });
 /* tempo medio entre chamadas (so intervalos de ate 60 min) */
 var soma = 0, qtd = 0;
@@ -474,11 +495,12 @@ Feed.ouvir(atualizar); atualizar();
 function telaPegar(){
 Feed.limparOuvintes();
 var sel = [], minha = minhaSenha();
-$app.innerHTML = '<h1>Pegue sua senha</h1>' + avisoDiaHtml() + '<div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div><p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
+$app.innerHTML = '<h1 class="fila-entrada">Pegue sua senha</h1>' + '<div class="note hidden" id="pausa"><b>' + textoPausa() + '</b></div><div class="note hidden" id="bloq"><b>' + textoBloq() + '</b></div>' +
 (minha ? '<div class="card"><div class="small">Você já tem uma senha hoje</div><div class="big">' + pad(minha.n) + '</div><div class="row" style="justify-content:center"><button class="btn" id="vermin">Ver minha vez</button></div></div>' : '') +
 '<h2>' + (minha ? 'Pegar outra senha' : 'Qual serviço você quer?') + '</h2><p class="small">Pode marcar mais de um serviço.</p>' + (minha ? '<p class="small">Só pegue outra se for para outra pessoa.</p>' : '') + '<div class="chips" id="chips"></div>' +
 '<div class="row"><button class="btn hero" id="pegar">Pegar minha senha</button></div><p class="err" id="erro"></p>' +
 '<p class="small">Aperte uma vez só. Depois de pegar, tire um print da tela com o seu número.</p>' +
+avisoDiaHtml() + '<p class="lead">Atendimento por ordem de chegada.<br>Chegou sem hora marcada? Pegue sua senha aqui e acompanhe sua vez pelo celular.</p>' +
 aviso() +
 '<h2>Qual é a minha senha?</h2><div class="row"><button class="btn sec" id="qual">Qual é a minha senha?</button></div><p class="ok" id="qualres"></p>' +
 '<label for="num">Ou digite o número da sua senha</label><input id="num" type="tel" inputmode="numeric" placeholder="Ex.: 004">' +
@@ -636,7 +658,7 @@ $app.innerHTML = abas('fila') + '<h1>Fila de hoje</h1><p class="lead" id="cont">
 '<h2>Vez agora</h2><div id="agora" class="small">Carregando...</div><div id="espera5" class="small"></div><div class="row hidden" id="rnv"><button class="btn sec" id="nv">Cliente chegou</button></div>' +
 '<div class="row"><button class="btn" id="prox">Chamar próxima</button><button class="btn sec" id="fim">Terminei o atendimento</button></div><div class="row"><button class="btn sec" id="pausar">Pausar a fila</button></div><p class="err" id="msg"></p>' +
 '<h2>Na fila</h2><div id="lista"></div><p class="small" id="upd"></p>' +
-'<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><label>Serviço</label><select id="msrv" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px">' + filaServicos().map(function(x){ return '<option>' + esc(x) + '</option>'; }).join('') + '</select><label>Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
+'<h2>Adicionar cliente sem celular</h2><p class="small">Para quem está no papel ou sem celular. A senha sai na mesma contagem da fila.</p><p class="small" id="msrv-ajuda">Pode marcar mais de um procedimento na mesma senha.</p><div class="chips" id="msrv" role="group" aria-label="Procedimentos" aria-describedby="msrv-ajuda"></div><label for="metq">Etiqueta (opcional, só aparece no seu painel)</label><input type="text" id="metq" maxlength="30" placeholder="ex: Dona Maria"><div class="row"><button class="btn" id="mdar">Dar senha</button></div><div id="mres" style="text-align:center"></div>' +
 '<div class="row"><button class="btn sec small" id="atu">Atualizar agora</button><button class="btn sec small" id="sair">Sair</button><a class="btn sec small" href="#/dona/config" aria-label="Configurações" title="Configurações" style="text-decoration:none;opacity:.8;font-size:20px;padding:6px 12px">⚙️</a></div>' +
 '<details class="note" id="aviso-dia-painel"><summary style="cursor:pointer;color:var(--g1)">Aviso para as clientes</summary><label for="aviso-dia-campo">Texto do aviso</label><textarea id="aviso-dia-campo" rows="3" maxlength="240" placeholder="Escreva um recado para hoje"></textarea><p class="small">Aparece na fila das clientes. Não inclua nomes nem telefones. É um aviso temporário da fila de hoje.</p><div class="row"><button class="btn small" id="aviso-dia-publicar">Publicar aviso</button><button class="btn sec small" id="aviso-dia-retirar" disabled>Retirar aviso</button></div><p class="small" id="aviso-dia-estado" style="overflow-wrap:anywhere"></p><p class="small" id="aviso-dia-resposta" role="status"></p></details>' +
 '<h2>Resumo do dia</h2><div id="resumo" class="small">Carregando...</div>' +
@@ -670,6 +692,7 @@ tickEspera();
 registrarHoje();
 if (!autoPub && Feed.ok && !listaPublicada(Feed.eventos)) { autoPub = true; setTimeout(function(){ if (!listaPublicada(Feed.eventos)) publicarLista().catch(function(){}); }, 2500); }
 var pb = document.getElementById('pausar'); pb.textContent = d.pausada ? 'Voltar a atender (tirar da pausa)' : 'Pausar a fila'; pb.className = d.pausada ? 'btn' : 'btn sec';
+manualAtualizar();
 var r = resumo(Feed.eventos), nomes = Object.keys(r.por);
 document.getElementById('resumo').innerHTML = (d.pausada ? '<p class="ok">Fila em pausa agora.</p>' : '') + '<p><b style="color:var(--g1)">' + r.tot.p + '</b> senhas pegas · <b style="color:var(--g1)">' + r.tot.a + '</b> atendidas · <b style="color:var(--g1)">' + r.tot.x + '</b> saíram ou canceladas · <b style="color:var(--g1)">' + r.tot.e + '</b> esperando</p>' + (nomes.length ? nomes.map(function(k){ var o = r.por[k]; return '<div class="item"><div>' + esc(k) + '</div><div>' + o.a + ' atendidas de ' + o.p + '</div></div>'; }).join('') : '') + (r.media ? '<p>Tempo médio entre atendimentos: ' + Math.max(1, Math.round(r.media / 60)) + ' min</p>' : '');
 }
@@ -718,19 +741,41 @@ var anterior = JSON.parse(localStorage.getItem(MDK) || 'null');
 if (anterior && anterior.dia === dia() && typeof anterior.id === 'string' && typeof anterior.servico === 'string') manualPendente = anterior;
 else if (anterior) localStorage.removeItem(MDK);
 } catch (e) {}
-var manualBotao = document.getElementById('mdar'), manualRes = document.getElementById('mres');
+var manualBotao = document.getElementById('mdar'), manualRes = document.getElementById('mres'), manualOpcoes = document.getElementById('msrv');
+var manualLista = [], manualMarcados = [], manualEnviando = false;
+function manualAtualizar() {
+var l = filaServicos().filter(function(s, i, todos){ return s && s.indexOf(SEP_MANUAL) < 0 && todos.indexOf(s) === i; });
+if (JSON.stringify(l) !== JSON.stringify(manualLista)) {
+manualLista = l;
+manualOpcoes.innerHTML = l.map(function(s, i){ return '<button type="button" class="chip" data-ms="' + i + '" aria-pressed="false">' + esc(s) + '</button>'; }).join('');
+}
+manualMarcados = manualMarcados.filter(function(s){ return l.indexOf(s) >= 0; });
+manualCampos();
+}
+manualOpcoes.onclick = function(e){
+var b = e.target.closest('[data-ms]'); if (!b || manualPendente || manualEnviando) return;
+var s = manualLista[Number(b.getAttribute('data-ms'))], i = manualMarcados.indexOf(s);
+if (i >= 0) manualMarcados.splice(i, 1); else manualMarcados.push(s);
+manualCampos();
+};
 function manualSalvar(p) {
 manualPendente = p;
 try { if (p) localStorage.setItem(MDK, JSON.stringify(p)); else localStorage.removeItem(MDK); } catch (e) {}
 }
 function manualCampos() {
 var pendente = !!manualPendente;
-document.getElementById('msrv').disabled = pendente;
-document.getElementById('metq').disabled = pendente;
+var selecionados = pendente ? manualItens(manualPendente.servico) : manualMarcados;
+manualOpcoes.querySelectorAll('[data-ms]').forEach(function(b){
+var marcado = selecionados.indexOf(manualLista[Number(b.getAttribute('data-ms'))]) >= 0;
+b.classList.toggle('on', marcado); b.setAttribute('aria-pressed', marcado ? 'true' : 'false');
+b.disabled = pendente || manualEnviando;
+});
+document.getElementById('metq').disabled = pendente || manualEnviando;
+manualBotao.disabled = manualEnviando || (!pendente && !manualMarcados.length);
 manualBotao.textContent = pendente ? 'Tentar a mesma senha' : 'Dar senha';
 }
 function manualAviso(texto) {
-manualRes.innerHTML = '<p class="err" role="status">' + esc(texto) + '</p>' + (manualPendente ? '<p class="small">Pedido pendente: ' + esc(manualPendente.servico) + (manualPendente.etiqueta ? ' · ' + esc(manualPendente.etiqueta) : '') + '. Ao tentar de novo, o app vai conferir este mesmo pedido antes de reenviar.</p>' : '');
+manualRes.innerHTML = '<p class="err" role="status">' + esc(texto) + '</p>' + (manualPendente ? '<p class="small">Pedido pendente: ' + esc(manualNome(manualPendente.servico)) + (manualPendente.etiqueta ? ' · ' + esc(manualPendente.etiqueta) : '') + '. Ao tentar de novo, o app vai conferir este mesmo pedido antes de reenviar.</p>' : '');
 }
 function manualProcurar(p, eventos) {
 return derivar(eventos).tickets.filter(function(t){ return t.id === p.id; })[0];
@@ -738,15 +783,17 @@ return derivar(eventos).tickets.filter(function(t){ return t.id === p.id; })[0];
 function manualEntregar(p, ticket) {
 if (p.etiqueta) { try { var m = JSON.parse(localStorage.getItem(EK) || '{}'); if (m.d !== p.dia) m = {d: p.dia, e: {}}; m.e[p.id] = p.etiqueta; localStorage.setItem(EK, JSON.stringify(m)); } catch (e) {} }
 manualSalvar(null);
+manualMarcados = [];
 document.getElementById('metq').value = '';
-manualRes.innerHTML = '<p class="ok" role="status" style="margin:14px 0 0">Senha entregue</p><div class="big">' + pad(ticket.n) + '</div><p class="small">' + esc(p.servico) + (p.etiqueta ? ' · ' + esc(p.etiqueta) : '') + '</p>';
+manualRes.innerHTML = '<p class="ok" role="status" style="margin:14px 0 0">Senha entregue</p><div class="big">' + pad(ticket.n) + '</div><p class="small">' + esc(manualNome(p.servico)) + (p.etiqueta ? ' · ' + esc(p.etiqueta) : '') + '</p>';
 desenhar();
 }
 manualCampos();
 if (manualPendente) manualAviso('Ainda há uma senha sem confirmação.');
 manualBotao.onclick = async function(){
-if (manualBotao.disabled || ocupado) return;
-manualBotao.disabled = true;
+if (manualBotao.disabled || ocupado || manualEnviando) return;
+manualEnviando = true;
+manualCampos();
 var envioAceito = false, envioIniciado = false, ouvirSenha = null;
 manualRes.innerHTML = '<p class="small" role="status">Conferindo a senha...</p>';
 try {
@@ -757,8 +804,9 @@ var encontrada = null;
 try { encontrada = manualProcurar(p, await Feed.ler()); } catch (e) {}
 if (encontrada) { manualEntregar(p, encontrada); return; }
 } else {
-var sv = document.getElementById('msrv').value;
-if (!sv) { manualAviso('Escolha um serviço antes de dar a senha.'); return; }
+var sv = manualLista.filter(function(s){ return manualMarcados.indexOf(s) >= 0; }).join(SEP_MANUAL);
+if (!sv) { manualAviso('Escolha pelo menos um procedimento antes de dar a senha.'); return; }
+if (sv.length > 240) { manualAviso('Os nomes dos procedimentos ficaram longos demais para uma senha. Desmarque um e tente de novo.'); return; }
 p = {dia: dia(), id: (await sha('manual|' + codigo() + '|' + Date.now())).slice(0, 32), servico: sv, etiqueta: document.getElementById('metq').value.trim().slice(0, 30)};
 manualSalvar(p);
 manualCampos();
@@ -783,8 +831,8 @@ manualAviso('O pedido foi enviado, mas o número ainda não foi confirmado.');
 manualAviso(envioAceito ? 'O pedido foi enviado, mas o número ainda não foi confirmado.' : envioIniciado ? 'Não consegui confirmar o envio do pedido.' : 'Não consegui preparar a senha. Abra o painel no Safari e tente de novo.');
 } finally {
 if (ouvirSenha) Feed.ouvintes = Feed.ouvintes.filter(function(f){ return f !== ouvirSenha; });
+manualEnviando = false;
 manualCampos();
-manualBotao.disabled = false;
 }
 };
 avisoDiaPainel();
@@ -822,7 +870,7 @@ function registrarHoje(){
 var db = dbLer(), k = dia(), dd = db.dias[k] = db.dias[k] || {itens: [], ign: []}, mudou = false;
 var segs = [[]]; Feed.eventos.forEach(function(e){ if (e.k === 'r') segs.push([]); else segs[segs.length - 1].push(e); });
 var tem = {}; dd.itens.forEach(function(i){ tem[i.id] = 1; }); dd.ign.forEach(function(i){ tem[i] = 1; });
-segs.forEach(function(seg){ derivar(seg).tickets.forEach(function(t){ if ((t.st === 'atual' || t.st === 'atendida') && !tem[t.id]) { dd.itens.push({id: t.id, n: t.n, s: t.s, v: precoDe(db, t.s)}); tem[t.id] = 1; mudou = true; } }); });
+segs.forEach(function(seg){ derivar(seg).tickets.forEach(function(t){ if ((t.st === 'atual' || t.st === 'atendida') && !tem[t.id]) { dd.itens.push({id: t.id, n: t.n, s: t.s, v: t.componentes ? t.componentes.reduce(function(total, item){ return total + (Number(precoUm(db, item)) || 0); }, 0) : precoDe(db, t.s)}); tem[t.id] = 1; mudou = true; } }); });
 if (mudou) dbSalvar(db);
 sincronizarCaderno();
 }
@@ -1075,7 +1123,7 @@ if (rsPer === 'semana') rsRef = kSoma(k, 7 * n);
 else if (rsPer === 'mes') { var d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(4, 6) - 1 + n, 1, 12)); rsRef = d.toISOString().slice(0, 10).replace(/-/g, ''); }
 else rsRef = String(+k.slice(0, 4) + n) + '0115';
 }
-function nomeServ(s){ return String(s).toUpperCase().replace(/\s+/g, ''); }
+function nomeServ(s){ var n = String(s); return n.indexOf(' • ') >= 0 ? n : n.toUpperCase().replace(/\s+/g, ''); }
 function telaResumo(){
 if (!ehDona()) return telaPin();
 Feed.limparOuvintes();
